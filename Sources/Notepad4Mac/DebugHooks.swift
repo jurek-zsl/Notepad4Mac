@@ -9,6 +9,9 @@ import NotepadCore
 ///   NOTEPAD_LOAD=/file.txt  NOTEPAD_WRAP=1  NOTEPAD_STATUSBAR=1   preset the first tab and view options
 ///   NOTEPAD_MENUSNAP=<menu>:<png>         snapshot a dropdown; NOTEPAD_MENUSUB=1 steps into View > Skins
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
+///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
+///   NOTEPAD_DUMP=/path.txt                write "<title> | <dirty> | <text>" to a file and exit without any save prompt
+///   NOTEPAD_RECOVERYDIR=/dir  NOTEPAD_RECOVERYDELAY=0.5   keep crash-recovery snapshots elsewhere / write them sooner
 enum DebugHooks {
     static func applyEnvironmentAppearance() {
         if let path = ProcessInfo.processInfo.environment["NOTEPAD_SKIN"] {
@@ -29,6 +32,18 @@ enum DebugHooks {
         let env = ProcessInfo.processInfo.environment
         if let file = env["NOTEPAD_LOAD"], let text = try? String(contentsOfFile: file, encoding: .utf8) {
             controller.currentEditor?.load(text)
+        }
+        if let typed = env["NOTEPAD_TYPE"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                controller.currentEditor?.textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
+        }
+        if let path = env["NOTEPAD_DUMP"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                let line = "\(controller.doc.title) | dirty=\(controller.doc.isDirty) | \(controller.editor.text)"
+                try? line.write(toFile: path, atomically: true, encoding: .utf8)
+                exit(0)
+            }
         }
         if let raw = env["NOTEPAD_ACTION"], let action = AppAction(rawValue: raw) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {

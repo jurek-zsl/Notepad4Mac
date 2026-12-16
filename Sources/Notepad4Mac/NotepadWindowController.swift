@@ -102,8 +102,60 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
             guard let self else { return }
             self.tabs.update(self.doc.id) { $0.isDirty = true }
             self.refreshTitle()
+            self.scheduleRecoverySnapshot()
         }
         return editor
+    }
+
+    // MARK: crash recovery
+
+    /// Where unsaved text is kept while it is typed (NOTEPAD_RECOVERYDIR moves it for tests).
+    static let recovery: RecoveryStore = {
+        if let dir = ProcessInfo.processInfo.environment["NOTEPAD_RECOVERYDIR"] { return RecoveryStore(directory: URL(fileURLWithPath: dir)) }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return RecoveryStore(directory: support.appendingPathComponent("Notepad4Mac/Recovery", isDirectory: true))
+    }()
+    private static let recoveryQueue = DispatchQueue(label: "Notepad4Mac.recovery", qos: .utility)
+    private static let recoveryDelay: TimeInterval = ProcessInfo.processInfo.environment["NOTEPAD_RECOVERYDELAY"].flatMap(Double.init) ?? 2
+
+    /// The name of this window's snapshot file; a restored window keeps the one it was restored from.
+    private(set) var recoveryID = UUID()
+    private var recoveryTimer: Timer?
+
+    /// At most one snapshot every couple of seconds while the document has unsaved changes, so typing never waits on the disk.
+    func scheduleRecoverySnapshot() {
+        guard recoveryTimer == nil else { return }
+        recoveryTimer = Timer.scheduledTimer(withTimeInterval: Self.recoveryDelay, repeats: false) { [weak self] _ in self?.writeRecoverySnapshot() }
+    }
+
+    func writeRecoverySnapshot() {
+        recoveryTimer?.invalidate()
+        recoveryTimer = nil
+        guard doc.isDirty, editor.textView.textStorage?.length ?? 0 <= RecoveryStore.maxTextBytes else { return }
+        let text = editor.text
+        guard RecoveryStore.canSnapshot(text) else { return }
+        let snapshot = RecoverySnapshot(id: recoveryID, path: doc.url?.path, text: text, format: doc.format, savedAt: Date())
+        Self.recoveryQueue.async { try? Self.recovery.write(snapshot) }
+    }
+
+    /// The document was saved, closed or discarded: its snapshot is no longer needed.
+    func discardRecovery() {
+        recoveryTimer?.invalidate()
+        recoveryTimer = nil
+        let id = recoveryID
+        Self.recoveryQueue.async { Self.recovery.remove(id: id) }
+    }
+
+    /// Blocks until queued snapshot writes and removals have finished (the app is about to exit).
+    static func flushRecovery() { recoveryQueue.sync {} }
+
+    /// Puts a snapshot left by a crash back into this window, still unsaved.
+    func restore(_ snapshot: RecoverySnapshot) {
+        recoveryID = snapshot.id
+        editor.load(snapshot.text)
+        tabs.update(doc.id) { $0.url = snapshot.path.map { URL(fileURLWithPath: $0) }; $0.format = snapshot.format; $0.isDirty = true }
+        refreshTitle()
+        refreshStatusBar()
     }
 
     private func showEditor() {
@@ -150,6 +202,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     func confirmClose() -> Bool { documentIO.confirmClose() }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmClose() }
+    func windowWillClose(_ notification: Notification) { discardRecovery() }
     func windowDidBecomeMain(_ notification: Notification) { ActionRouter.shared.activeController = self }
 
     @objc func changeFont(_ sender: NSFontManager?) {

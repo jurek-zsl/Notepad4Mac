@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SkinStore.shared.seedBundledSkins()
         SkinStore.shared.restoreSelection()
         NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
+        restoreRecoveredDocuments()
         if controllers.isEmpty { newWindow() }
         NSApp.activate(ignoringOtherApps: true)
         // Launch-time measurement hook: quit as soon as the first window is on screen.
@@ -43,7 +44,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         for controller in controllers where !controller.confirmClose() { return .terminateCancel }
+        // Every document was saved or knowingly discarded, so nothing is left to recover.
+        controllers.forEach { $0.discardRecovery() }
         return .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { NotepadWindowController.flushRecovery() }
+
+    /// Text that was still unsaved when the app last stopped without a normal quit comes back as unsaved documents.
+    private func restoreRecoveredDocuments() {
+        for snapshot in NotepadWindowController.recovery.loadAll() {
+            if snapshot.text.isEmpty && snapshot.path == nil {
+                NotepadWindowController.recovery.remove(id: snapshot.id)
+                continue
+            }
+            let target = controllers.first { $0.isPristine } ?? newWindow()
+            target.restore(snapshot)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

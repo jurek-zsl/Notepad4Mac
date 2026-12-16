@@ -53,12 +53,18 @@ final class DocumentIO {
         panel.allowedContentTypes = [.plainText]
         panel.allowsOtherFileTypes = true
         panel.isExtensionHidden = false
+        let formatPicker = FormatPicker(current: tab.format)
+        panel.accessoryView = formatPicker.view
         guard runSheet(panel) == .OK, let url = panel.url else { return false }
-        return write(tab, to: url)
+        return write(tab, to: url, as: formatPicker.format)
     }
 
-    private func write(_ tab: TabItem, to url: URL) -> Bool {
-        let encoded = TextCodec.encode(controller.editor.text, format: tab.format)
+    private func write(_ tab: TabItem, to url: URL, as format: TextFormat? = nil) -> Bool {
+        let wanted = format ?? tab.format
+        let encoded = TextCodec.encode(controller.editor.text, format: wanted)
+        if encoded.format.encoding != wanted.encoding {
+            note("Saved as UTF-8", "The text has characters that \(wanted.encoding.displayName) cannot represent, so \(url.lastPathComponent) was saved as UTF-8 instead.")
+        }
         do {
             try FileWriter.write(encoded.data, to: url)
         } catch {
@@ -66,6 +72,7 @@ final class DocumentIO {
             return false
         }
         controller.tabs.update(tab.id) { $0.url = url; $0.isDirty = false; $0.format = encoded.format }
+        controller.discardRecovery()
         controller.refreshTitle()
         return true
     }
@@ -94,11 +101,55 @@ final class DocumentIO {
     private func runSheet(_ panel: NSSavePanel) -> NSApplication.ModalResponse { panel.runModal() }
     private func runSheet(_ alert: NSAlert) -> NSApplication.ModalResponse { alert.runModal() }
 
-    private func showError(_ message: String, _ detail: String) {
+    private func showError(_ message: String, _ detail: String) { note(message, detail, style: .warning) }
+
+    private func note(_ message: String, _ detail: String, style: NSAlert.Style = .informational) {
         let alert = NSAlert()
-        alert.alertStyle = .warning
+        alert.alertStyle = style
         alert.messageText = message
         alert.informativeText = detail
         _ = runSheet(alert)
+    }
+}
+
+/// The "Encoding" and "Line endings" menus under the Save As file list, starting at the document's current format.
+final class FormatPicker {
+    let view = NSView()
+    private let encoding = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let lineEnding = NSPopUpButton(frame: .zero, pullsDown: false)
+
+    init(current: TextFormat) {
+        encoding.addItems(withTitles: TextEncoding.allCases.map(\.displayName))
+        lineEnding.addItems(withTitles: LineEnding.allCases.map(\.displayName))
+        encoding.selectItem(at: TextEncoding.allCases.firstIndex(of: current.encoding) ?? 0)
+        lineEnding.selectItem(at: LineEnding.allCases.firstIndex(of: current.lineEnding) ?? 0)
+
+        let labels = [NSTextField(labelWithString: "Encoding:"), NSTextField(labelWithString: "Line endings:")]
+        let rows = zip(labels, [encoding, lineEnding]).map { label, popup -> NSStackView in
+            label.alignment = .right
+            label.widthAnchor.constraint(equalToConstant: 90).isActive = true
+            popup.widthAnchor.constraint(equalToConstant: 170).isActive = true
+            let row = NSStackView(views: [label, popup])
+            row.spacing = 8
+            return row
+        }
+        let stack = NSStackView(views: rows)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 10, left: 0, bottom: 12, right: 0)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: view.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+        ])
+        view.frame = NSRect(x: 0, y: 0, width: 300, height: 84)
+    }
+
+    var format: TextFormat {
+        TextFormat(encoding: TextEncoding.allCases[max(0, encoding.indexOfSelectedItem)],
+                   lineEnding: LineEnding.allCases[max(0, lineEnding.indexOfSelectedItem)])
     }
 }

@@ -19,20 +19,10 @@ final class StatusBarView: ThemedView {
         fields = [
             ("Ln \(line), Col \(column)", 130),
             ("\(zoomPercent)%", 56),
-            (lineEnding == .crlf ? "Windows (CRLF)" : "Unix (LF)", 118),
-            (Self.name(of: encoding), 120),
+            (lineEnding.displayName, 118),
+            (encoding.displayName, 120),
         ]
         needsDisplay = true
-    }
-
-    private static func name(of e: TextEncoding) -> String {
-        switch e {
-        case .utf8: return "UTF-8"
-        case .utf8BOM: return "UTF-8 with BOM"
-        case .utf16LE: return "UTF-16 LE"
-        case .utf16BE: return "UTF-16 BE"
-        case .macRoman: return "Mac OS Roman"
-        }
     }
 
     override func draw(_ dirtyRect: NSRect) {

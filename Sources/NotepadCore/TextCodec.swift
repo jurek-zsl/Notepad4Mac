@@ -1,9 +1,27 @@
 import Foundation
 
-public enum TextEncoding: Equatable, Sendable { case utf8, utf8BOM, utf16LE, utf16BE, macRoman }
-public enum LineEnding: Equatable, Sendable { case lf, crlf }
+public enum TextEncoding: String, CaseIterable, Codable, Equatable, Sendable {
+    case utf8, utf8BOM, utf16LE, utf16BE, macRoman
 
-public struct TextFormat: Equatable, Sendable {
+    /// The name the status bar and the Save As encoding menu show.
+    public var displayName: String {
+        switch self {
+        case .utf8: return "UTF-8"
+        case .utf8BOM: return "UTF-8 with BOM"
+        case .utf16LE: return "UTF-16 LE"
+        case .utf16BE: return "UTF-16 BE"
+        case .macRoman: return "Mac OS Roman"
+        }
+    }
+}
+
+public enum LineEnding: String, CaseIterable, Codable, Equatable, Sendable {
+    case crlf, lf
+
+    public var displayName: String { self == .crlf ? "Windows (CRLF)" : "Unix (LF)" }
+}
+
+public struct TextFormat: Codable, Equatable, Sendable {
     public var encoding: TextEncoding
     public var lineEnding: LineEnding
 
