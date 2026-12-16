@@ -37,6 +37,7 @@ final class MenuStripView: ThemedView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        if let tile = SkinStore.shared.art?.menuTile { Crisp.tile(tile, in: bounds, axis: .horizontal) }   // optional skin backdrop
         let t = theme
         for i in menus.indices {
             let r = cellRect(i)

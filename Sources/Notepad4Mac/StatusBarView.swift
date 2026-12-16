@@ -35,6 +35,7 @@ final class StatusBarView: ThemedView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        if let tile = SkinStore.shared.art?.statusTile { Crisp.tile(tile, in: bounds, axis: .horizontal) }   // optional skin backdrop
         let t = theme
         t.border.nsColor.setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
