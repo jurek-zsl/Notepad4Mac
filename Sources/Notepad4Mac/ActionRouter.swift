@@ -1,9 +1,10 @@
 import AppKit
 import NotepadCore
+import UniformTypeIdentifiers
 
 /// Single place where menu actions become behaviour. Both the in-window menu strip and the real macOS
 /// main menu (which gives us Cmd shortcuts) are built from `MenuModel` and call `perform`.
-final class ActionRouter: NSObject, NSMenuItemValidation {
+final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     static let shared = ActionRouter()
 
     /// The window that last became main; menu actions apply to it (the font panel can be key instead).
@@ -19,10 +20,48 @@ final class ActionRouter: NSObject, NSMenuItemValidation {
         case .appearanceSystem: AppearanceManager.shared.preference = .system
         case .appearanceLight: AppearanceManager.shared.preference = .light
         case .appearanceDark: AppearanceManager.shared.preference = .dark
+        case .skinDefault: SkinStore.shared.deselect()
+        case .skinInstall: installSkin()
+        case .skinOpenFolder:
+            try? FileManager.default.createDirectory(at: SkinStore.folderURL, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(SkinStore.folderURL)
         default:
             guard let c else { return }
             performInWindow(action, c)
         }
+    }
+
+    // MARK: skins
+
+    /// Applies an installed skin; if it cannot be loaded the current look stays and an alert says why.
+    func selectSkin(_ name: String) {
+        do { try SkinStore.shared.select(name: name) } catch { showSkinError(error) }
+    }
+
+    private func installSkin() {
+        let panel = NSOpenPanel()
+        panel.title = "Install Skin"
+        panel.message = "Choose a Winamp skin (.wsz)."
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [UTType(filenameExtension: "wsz"), UTType.zip].compactMap { $0 }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let name = try SkinStore.shared.install(from: url)
+            try SkinStore.shared.select(name: name)
+        } catch { showSkinError(error) }
+    }
+
+    private func showSkinError(_ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = "Not a usable skin"
+        switch error {
+        case SkinError.notASkin: alert.informativeText = "The file has none of the skin files Notepad4Mac uses (pledit.bmp, titlebar.bmp, pledit.txt, notepad.txt)."
+        case SkinError.badBitmap: alert.informativeText = "A bitmap in the skin is damaged or larger than 2048 x 2048 pixels."
+        case let SkinError.zip(e): alert.informativeText = "The file is not a valid skin archive (\(e))."
+        default: alert.informativeText = error.localizedDescription
+        }
+        alert.runModal()
     }
 
     private func performInWindow(_ action: AppAction, _ c: NotepadWindowController) {
@@ -64,6 +103,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation {
         case .appearanceSystem: return AppearanceManager.shared.preference == .system
         case .appearanceLight: return AppearanceManager.shared.preference == .light
         case .appearanceDark: return AppearanceManager.shared.preference == .dark
+        case .skinDefault: return !SkinStore.shared.isActive
         default: return false
         }
     }
@@ -71,7 +111,8 @@ final class ActionRouter: NSObject, NSMenuItemValidation {
     func isEnabled(_ action: AppAction, in controller: NotepadWindowController?) -> Bool {
         let c = controller ?? activeController
         switch action {
-        case .newWindow, .exit, .about, .appearanceSystem, .appearanceLight, .appearanceDark: return true
+        case .appearanceSystem, .appearanceLight, .appearanceDark: return !SkinStore.shared.isActive   // a skin sets all colours
+        case .newWindow, .exit, .about, .skinDefault, .skinInstall, .skinOpenFolder: return true
         case .statusBar: return c != nil && !(c?.wordWrap ?? false)
         default: return c != nil
         }
@@ -84,14 +125,23 @@ final class ActionRouter: NSObject, NSMenuItemValidation {
         perform(action, in: nil)
     }
 
+    @objc func skinMenuItemSelected(_ item: NSMenuItem) {
+        guard let token = item.representedObject as? SkinMenuToken else { return }
+        selectSkin(token.name)
+    }
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if let token = item.representedObject as? SkinMenuToken {
+            item.state = SkinStore.shared.selectedName == token.name ? .on : .off
+            return true
+        }
         guard let raw = item.representedObject as? String, let action = AppAction(rawValue: raw) else { return true }
         if item.state != .mixed, isCheckable(action) { item.state = isChecked(action, in: nil) ? .on : .off }
         return isEnabled(action, in: nil)
     }
 
     private func isCheckable(_ action: AppAction) -> Bool {
-        [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark].contains(action)
+        [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark, .skinDefault].contains(action)
     }
 
     func buildMainMenu() -> NSMenu {
@@ -117,10 +167,33 @@ final class ActionRouter: NSObject, NSMenuItemValidation {
     private func makeMenu(title: String, entries: [MenuEntry]) -> NSMenu {
         let menu = NSMenu(title: title)
         menu.autoenablesItems = true
+        if title == Self.skinsMenuTitle { menu.delegate = self }   // refilled with the installed skins each time it opens
+        populate(menu, entries)
+        return menu
+    }
+
+    private static let skinsMenuTitle = "Skins"
+
+    /// The Skins submenu lists whatever is in the skins folder right now.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu.title == Self.skinsMenuTitle else { return }
+        let view = MenuModel.menus(skinNames: SkinStore.shared.installedNames).first { $0.title == "View" }
+        for case let .submenu(title, entries) in view?.entries ?? [] where title == Self.skinsMenuTitle {
+            menu.removeAllItems()
+            populate(menu, entries)
+        }
+    }
+
+    private func populate(_ menu: NSMenu, _ entries: [MenuEntry]) {
         for entry in entries {
             switch entry {
             case .separator:
                 menu.addItem(.separator())
+            case let .skin(name):
+                let item = NSMenuItem(title: name, action: #selector(skinMenuItemSelected(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = SkinMenuToken(name: name)
+                menu.addItem(item)
             case let .submenu(subTitle, sub):
                 let item = NSMenuItem(title: subTitle, action: nil, keyEquivalent: "")
                 item.submenu = makeMenu(title: subTitle, entries: sub)
@@ -141,8 +214,13 @@ final class ActionRouter: NSObject, NSMenuItemValidation {
                 menu.addItem(item)
             }
         }
-        return menu
     }
+}
+
+/// Carries a skin's name on a menu item (a plain string could collide with an action's raw value).
+final class SkinMenuToken: NSObject {
+    let name: String
+    init(name: String) { self.name = name }
 }
 
 extension Shortcut {

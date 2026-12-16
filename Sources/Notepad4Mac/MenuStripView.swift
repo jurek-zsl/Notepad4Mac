@@ -92,8 +92,15 @@ final class MenuStripView: ThemedView {
             activate: { [weak self] action in
                 self?.closeMenu()
                 DispatchQueue.main.async { ActionRouter.shared.perform(action, in: controller) }
+            },
+            isSkinSelected: { SkinStore.shared.selectedName == $0 },
+            selectSkin: { [weak self] name in
+                self?.closeMenu()
+                DispatchQueue.main.async { ActionRouter.shared.selectSkin(name) }
             })
-        let p = DropdownPanel(entries: menus[i].entries, context: context)
+        // Rebuilt on every open so View > Skins lists what is in the skins folder right now.
+        let entries = MenuModel.menus(skinNames: SkinStore.shared.installedNames)[i].entries
+        let p = DropdownPanel(entries: entries, context: context)
         let cell = window.convertToScreen(convert(cellRect(i), to: nil))
         p.show(topLeft: NSPoint(x: cell.minX, y: cell.minY))
         panel = p

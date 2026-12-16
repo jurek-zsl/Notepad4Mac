@@ -7,7 +7,7 @@ private func flatten(_ entries: [MenuEntry]) -> [Flat] {
     entries.flatMap { entry -> [Flat] in
         switch entry {
         case let .item(title, action, shortcut, checkable): return [Flat(title: title, action: action, shortcut: shortcut, checkable: checkable)]
-        case .separator: return []
+        case .separator, .skin: return []
         case let .submenu(_, sub): return flatten(sub)
         }
     }
@@ -45,5 +45,41 @@ private let allItems = MenuModel.menus.flatMap { flatten($0.entries) }
         for action in [AppAction.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark] {
             #expect(allItems.first { $0.action == action }?.checkable == true, "\(action)")
         }
+    }
+
+    private func skinsSubmenu(_ names: [String]) -> [MenuEntry]? {
+        let view = MenuModel.menus(skinNames: names).first { $0.title == "View" }
+        for entry in view?.entries ?? [] {
+            if case let .submenu(title, entries) = entry, title == "Skins" { return entries }
+        }
+        return nil
+    }
+
+    @Test func viewMenuHasSkinsSubmenuWithDefaultInstallAndOpenFolder() throws {
+        let entries = try #require(skinsSubmenu([]))
+        let actions = entries.compactMap { e -> AppAction? in if case let .item(_, a, _, _) = e { return a } else { return nil } }
+        #expect(actions == [.skinDefault, .skinInstall, .skinOpenFolder])
+    }
+
+    @Test func skinNamesBecomeSkinEntriesInOrder() throws {
+        let entries = try #require(skinsSubmenu(["A", "B"]))
+        let names = entries.compactMap { e -> String? in if case let .skin(name) = e { return name } else { return nil } }
+        #expect(names == ["A", "B"])
+        guard case let .item(_, firstAction, _, _) = entries[0], case .skin = entries[1], case .skin = entries[2], case .separator = entries[3]
+        else { Issue.record("unexpected order: \(entries)"); return }
+        #expect(firstAction == .skinDefault)
+    }
+
+    @Test func defaultSkinItemIsCheckableAndSkinsFollowAppearance() throws {
+        let entries = try #require(skinsSubmenu([]))
+        guard case let .item(_, _, _, checkable) = entries[0] else { Issue.record("no default item"); return }
+        #expect(checkable)
+        let view = try #require(MenuModel.menus.first { $0.title == "View" })
+        let titles = view.entries.compactMap { e -> String? in if case let .submenu(t, _) = e { return t } else { return nil } }
+        #expect(titles == ["Appearance", "Skins"])
+    }
+
+    @Test func staticMenusMatchTheEmptySkinList() {
+        #expect(MenuModel.menus.map(\.title) == MenuModel.menus(skinNames: []).map(\.title))
     }
 }

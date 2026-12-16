@@ -6,6 +6,7 @@ import NotepadCore
 ///   NOTEPAD_SKIN=/skin.wsz                apply a skin file for this run (not saved)
 ///   NOTEPAD_FULLSCREEN=1                  enter full screen shortly after launch
 ///   NOTEPAD_LOAD=/file.txt  NOTEPAD_WRAP=1  NOTEPAD_STATUSBAR=1   preset the first tab and view options
+///   NOTEPAD_MENUSNAP=<menu>:<png>         snapshot a dropdown; NOTEPAD_MENUSUB=1 steps into View > Skins
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
 enum DebugHooks {
     static func applyEnvironmentAppearance() {
@@ -40,7 +41,12 @@ enum DebugHooks {
                 if env["NOTEPAD_WRAP"] != nil { controller.setWordWrap(true) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                     controller.menuStrip.openForDebug(index)
-                    let opened = controller.menuStrip.openPanelForDebug
+                    var opened = controller.menuStrip.openPanelForDebug
+                    if env["NOTEPAD_MENUSUB"] != nil {   // View menu: step down to the Skins row so its submenu opens
+                        for _ in 0..<6 { opened?.moveSelection(by: 1) }
+                        let parent = opened
+                        opened = parent?.child
+                    }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                         if let view = opened?.contentView,
                            let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {

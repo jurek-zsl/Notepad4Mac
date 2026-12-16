@@ -5,6 +5,8 @@ struct MenuContext {
     let isChecked: (AppAction) -> Bool
     let isEnabled: (AppAction) -> Bool
     let activate: (AppAction) -> Void
+    let isSkinSelected: (String) -> Bool
+    let selectSkin: (String) -> Void
 }
 
 /// A Windows-style dropdown: borderless, non-activating (the editor keeps keyboard focus), themed.
@@ -101,6 +103,7 @@ private final class DropdownContentView: ThemedView {
                 maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
                 if let s = shortcut { maxShortcut = max(maxShortcut, (s.displayText as NSString).size(withAttributes: attrs).width) }
             case let .submenu(title, _): maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width + 10)
+            case let .skin(name): maxTitle = max(maxTitle, (name as NSString).size(withAttributes: attrs).width)
             case .separator: break
             }
         }
@@ -132,12 +135,11 @@ private final class DropdownContentView: ThemedView {
                 if let s = shortcut {
                     draw(text: s.displayText, at: NSPoint(x: r.width - Self.rightPad, y: r.minY), enabled: enabled, theme: t, alignRight: true, height: r.height)
                 }
-                if checkable && context.isChecked(action) {
-                    let c = t.menuText.nsColor.withAlphaComponent(enabled ? 1 : 0.4)
-                    let cy = (r.midY + 2).rounded()
-                    Crisp.diagonal(x: 9, y: cy - 2, dx: 1, dy: 1, steps: 2, c)        // short stroke down-right
-                    Crisp.diagonal(x: 11, y: cy, dx: 1, dy: -1, steps: 5, c)          // long stroke up-right
-                }
+                if checkable && context.isChecked(action) { drawCheck(in: r, color: t.menuText.nsColor.withAlphaComponent(enabled ? 1 : 0.4)) }
+            case let .skin(name):
+                if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
+                draw(text: name, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
+                if context.isSkinSelected(name) { drawCheck(in: r, color: t.menuText.nsColor) }
             case let .submenu(title, _):
                 if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
                 draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
@@ -145,6 +147,12 @@ private final class DropdownContentView: ThemedView {
             }
         }
         Crisp.outline(bounds, t.border.nsColor)
+    }
+
+    private func drawCheck(in r: NSRect, color c: NSColor) {
+        let cy = (r.midY + 2).rounded()
+        Crisp.diagonal(x: 9, y: cy - 2, dx: 1, dy: 1, steps: 2, c)        // short stroke down-right
+        Crisp.diagonal(x: 11, y: cy, dx: 1, dy: -1, steps: 5, c)          // long stroke up-right
     }
 
     private func draw(text: String, at p: NSPoint, enabled: Bool, theme t: Theme, alignRight: Bool?, height: CGFloat) {
@@ -161,7 +169,7 @@ private final class DropdownContentView: ThemedView {
         switch rows[i].entry {
         case .separator: return false
         case let .item(_, action, _, _): return context.isEnabled(action)
-        case .submenu: return true
+        case .submenu, .skin: return true
         }
     }
 
@@ -198,6 +206,7 @@ private final class DropdownContentView: ThemedView {
         switch rows[s].entry {
         case let .item(_, action, _, _): if context.isEnabled(action) { context.activate(action) }
         case .submenu: openSelectedSubmenu()
+        case let .skin(name): context.selectSkin(name)
         case .separator: break
         }
     }

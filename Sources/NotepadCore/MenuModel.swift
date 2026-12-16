@@ -4,6 +4,7 @@ public enum AppAction: String, CaseIterable, Sendable {
     case wordWrap, font
     case zoomIn, zoomOut, zoomReset, statusBar
     case appearanceSystem, appearanceLight, appearanceDark
+    case skinDefault, skinInstall, skinOpenFolder
     case about
 }
 
@@ -28,6 +29,8 @@ public enum MenuEntry: Sendable {
     case item(title: String, action: AppAction, shortcut: Shortcut?, checkable: Bool)
     case separator
     case submenu(title: String, entries: [MenuEntry])
+    /// An installed skin, listed by name; the UI checks the active one and applies it on click.
+    case skin(name: String)
 }
 
 public struct MenuSpec: Sendable {
@@ -43,7 +46,11 @@ public enum MenuModel {
         Shortcut(key: key, command: true, option: option, shift: shift)
     }
 
-    public static let menus: [MenuSpec] = [
+    /// The menus without any installed skins listed (used by tests and as the static default).
+    public static let menus: [MenuSpec] = menus(skinNames: [])
+
+    /// The menus with one entry per installed skin in View > Skins.
+    public static func menus(skinNames: [String]) -> [MenuSpec] { [
         MenuSpec(title: "File", entries: [
             item("New", .newWindow, cmd("n")),
             .separator,
@@ -88,9 +95,13 @@ public enum MenuModel {
                 item("Light", .appearanceLight, checkable: true),
                 item("Dark", .appearanceDark, checkable: true),
             ]),
+            .submenu(title: "Skins", entries:
+                [item("Default", .skinDefault, checkable: true)]
+                + skinNames.map { MenuEntry.skin(name: $0) }
+                + [.separator, item("Install Skin…", .skinInstall), item("Open Skins Folder", .skinOpenFolder)]),
         ]),
         MenuSpec(title: "Help", entries: [
             item("About Notepad4Mac", .about),
         ]),
-    ]
+    ] }
 }
