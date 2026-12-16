@@ -1,14 +1,14 @@
 import AppKit
 import NotepadCore
 
-/// The custom title bar row: icon, "Notepad4Mac", a host for the tab strip, and the caption buttons.
+/// The custom title bar row: icon, "<document> - Notepad4Mac", and the caption buttons.
 final class TitleBarView: ThemedView {
     static let height: CGFloat = 32
-    private static let name = "Notepad4Mac"
+    static let appName = "Notepad4Mac"
     private static let nameFont = NSFont.systemFont(ofSize: 12)
 
-    /// Empty region between the app name and the caption buttons.
-    let tabStripHost = ThemedView()
+    var documentName = "Untitled" { didSet { needsDisplay = true } }
+    var isEdited = false { didSet { needsDisplay = true } }
     private let minimizeButton = CaptionButton(kind: .minimize)
     private let zoomButton = CaptionButton(kind: .zoom)
     private let closeButton = CaptionButton(kind: .close)
@@ -18,7 +18,6 @@ final class TitleBarView: ThemedView {
         heightAnchor.constraint(equalToConstant: Self.height).isActive = true
 
         for b in [minimizeButton, zoomButton, closeButton] { addSubview(b) }
-        addSubview(tabStripHost)
         NSLayoutConstraint.activate([
             closeButton.topAnchor.constraint(equalTo: topAnchor),
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -26,10 +25,6 @@ final class TitleBarView: ThemedView {
             zoomButton.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor),
             minimizeButton.topAnchor.constraint(equalTo: topAnchor),
             minimizeButton.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor),
-            tabStripHost.topAnchor.constraint(equalTo: topAnchor),
-            tabStripHost.bottomAnchor.constraint(equalTo: bottomAnchor),
-            tabStripHost.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.nameEnd + 12),
-            tabStripHost.trailingAnchor.constraint(equalTo: minimizeButton.leadingAnchor),
         ])
         minimizeButton.onClick = { [weak self] in self?.window?.miniaturize(nil) }
         zoomButton.onClick = { [weak self] in self?.window?.zoom(nil) }
@@ -37,10 +32,6 @@ final class TitleBarView: ThemedView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
-
-    private static var nameEnd: CGFloat {
-        34 + (name as NSString).size(withAttributes: [.font: nameFont]).width
-    }
 
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -53,8 +44,9 @@ final class TitleBarView: ThemedView {
         super.draw(dirtyRect)
         drawIcon(in: NSRect(x: 10, y: 8, width: 16, height: 16))
         let attrs: [NSAttributedString.Key: Any] = [.font: Self.nameFont, .foregroundColor: theme.menuText.nsColor]
-        let size = (Self.name as NSString).size(withAttributes: attrs)
-        (Self.name as NSString).draw(at: NSPoint(x: 34, y: (Self.height - size.height) / 2), withAttributes: attrs)
+        let title = "\(isEdited ? "*" : "")\(documentName) - \(Self.appName)"
+        let size = (title as NSString).size(withAttributes: attrs)
+        (title as NSString).draw(at: NSPoint(x: 34, y: (Self.height - size.height) / 2), withAttributes: attrs)
     }
 
     /// Original small notepad drawing (paper, blue header band, ruled lines).

@@ -116,3 +116,7 @@ The user chose approach 1 with the faithful frame.
 ## Left to the builder
 
 Pixel metrics and colours, class layout, the deployment target, how the dropdown panel is implemented (child window versus popover), and the build script details.
+
+---
+
+**Update (2026-12-16, user request): tabs removed.** The title-bar tab strip, tab shortcuts (Ctrl+Tab, Cmd+1…9) and New Tab / Close Tab menu items are gone. One document per window; File > New (Cmd+N) opens a new window, Cmd+W closes the window, and the title bar reads `*name - Notepad4Mac` (`*` = unsaved). Opening a file reuses an empty untitled window, otherwise opens a new window, and an already-open file just comes forward.

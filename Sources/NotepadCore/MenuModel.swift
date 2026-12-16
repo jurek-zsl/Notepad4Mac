@@ -1,5 +1,5 @@
 public enum AppAction: String, CaseIterable, Sendable {
-    case newTab, newWindow, open, save, saveAs, closeTab, exit
+    case newWindow, open, save, saveAs, closeWindow, exit
     case undo, redo, cut, copy, paste, delete, find, findNext, replace, goTo, selectAll, timeDate
     case wordWrap, font
     case zoomIn, zoomOut, zoomReset, statusBar
@@ -45,14 +45,13 @@ public enum MenuModel {
 
     public static let menus: [MenuSpec] = [
         MenuSpec(title: "File", entries: [
-            item("New Tab", .newTab, cmd("t")),
-            item("New Window", .newWindow, cmd("n", shift: true)),
+            item("New", .newWindow, cmd("n")),
             .separator,
             item("Open…", .open, cmd("o")),
             item("Save", .save, cmd("s")),
             item("Save As…", .saveAs, cmd("s", shift: true)),
             .separator,
-            item("Close Tab", .closeTab, cmd("w")),
+            item("Close", .closeWindow, cmd("w")),
             .separator,
             item("Exit", .exit, cmd("q")),
         ]),

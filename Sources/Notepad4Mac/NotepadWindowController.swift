@@ -1,55 +1,39 @@
 import AppKit
 import NotepadCore
 
-/// Handles the tab-switching shortcuts that are not menu items.
-final class NotepadWindow: NSWindow {
-    weak var tabController: NotepadWindowController?
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard let c = tabController else { return super.performKeyEquivalent(with: event) }
-        let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
-        let digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
-        if flags == .control, event.keyCode == 48 { c.tabs.selectNext(); c.selectTab(c.tabs.selectedID); return true }
-        if flags == [.control, .shift], event.keyCode == 48 { c.tabs.selectPrevious(); c.selectTab(c.tabs.selectedID); return true }
-        if flags == [.command, .shift], event.keyCode == 30 { c.tabs.selectNext(); c.selectTab(c.tabs.selectedID); return true }   // ]
-        if flags == [.command, .shift], event.keyCode == 33 { c.tabs.selectPrevious(); c.selectTab(c.tabs.selectedID); return true } // [
-        if flags == .command, let ch = event.charactersIgnoringModifiers, let n = digits.firstIndex(of: ch) {
-            c.tabs.select(number: n + 1); c.selectTab(c.tabs.selectedID); return true
-        }
-        return super.performKeyEquivalent(with: event)
-    }
-}
-
-final class NotepadWindowController: NSWindowController {
+final class NotepadWindowController: NSWindowController, NSWindowDelegate {
+    /// One document per window; `TabStore` holds its URL, dirty flag and text format.
     let tabs = TabStore()
     let titleBar = TitleBarView()
-    /// Placeholder for the in-window menu strip (Task 10 fills it).
-    let menuStrip = ThemedView(background: { $0.menuStrip })
+    let menuStrip = MenuStripView()
+    private(set) lazy var documentIO = DocumentIO(controller: self)
     private let content = ThemedView(background: { $0.page })
     /// Container below the menu strip for the editor and status bar.
     var contentArea: NSView { content }
 
     let statusBar = StatusBarView()
-    let tabStrip = TabStripView()
     private var statusBarHeight: NSLayoutConstraint!
-    private(set) var editors: [UUID: EditorViewController] = [:]
-    private var visibleEditor: EditorViewController?
+    private(set) lazy var editor: EditorViewController = makeEditor()
+    var doc: TabItem { tabs.tabs[0] }
+    /// An untitled, unmodified, empty document that opening a file may replace.
+    var isPristine: Bool { doc.url == nil && !doc.isDirty && editor.text.isEmpty }
 
-    // Per-window view settings (apply to all tabs, as in Windows).
+    // Per-window view settings.
     private(set) var wordWrap = false
     private(set) var zoomPercent = 100
     private(set) var showStatusBar = false
     private(set) var editorFont: NSFont = NSFont(name: "Menlo", size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
 
     var statusBarVisible: Bool { showStatusBar && !wordWrap }
-    var currentEditor: EditorViewController? { visibleEditor }
+    var currentEditor: EditorViewController? { editor }
 
-    init() {
-        let window = NotepadWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
+    init(restoreFrame: Bool = true) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         super.init(window: window)
-        window.tabController = self
+        window.delegate = self
+        menuStrip.controller = self
         window.title = "Untitled"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -87,19 +71,13 @@ final class NotepadWindowController: NSWindowController {
             statusBarHeight,
         ])
         statusBar.isHidden = true
-        titleBar.tabStripHost.addSubview(tabStrip)
-        NSLayoutConstraint.activate([
-            tabStrip.topAnchor.constraint(equalTo: titleBar.tabStripHost.topAnchor),
-            tabStrip.bottomAnchor.constraint(equalTo: titleBar.tabStripHost.bottomAnchor),
-            tabStrip.leadingAnchor.constraint(equalTo: titleBar.tabStripHost.leadingAnchor),
-            tabStrip.trailingAnchor.constraint(equalTo: titleBar.tabStripHost.trailingAnchor),
-        ])
-        tabStrip.delegate = self
-        showEditor(for: tabs.selectedID)
-        reloadTabs()
+        showEditor()
+        refreshTitle()
 
-        if !window.setFrameUsingName("Main") { window.center() }
-        window.setFrameAutosaveName("Main")
+        if restoreFrame {
+            if !window.setFrameUsingName("Main") { window.center() }
+            window.setFrameAutosaveName("Main")
+        }
         applyThemeToWindow()
         NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.applyThemeToWindow()
@@ -108,28 +86,20 @@ final class NotepadWindowController: NSWindowController {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    // MARK: editors
+    // MARK: editor and document
 
-    func editor(for id: UUID) -> EditorViewController {
-        if let existing = editors[id] { return existing }
-        let editor = EditorViewController(tabID: id)
-        editor.onSelectionChange = { [weak self, weak editor] in
-            guard let self, let editor, editor === self.visibleEditor else { return }
-            self.refreshStatusBar()
-        }
+    private func makeEditor() -> EditorViewController {
+        let editor = EditorViewController(tabID: tabs.selectedID)
+        editor.onSelectionChange = { [weak self] in self?.refreshStatusBar() }
         editor.onTextChange = { [weak self] in
             guard let self else { return }
-            self.tabs.update(id) { $0.isDirty = true }
-            self.reloadTabs()
+            self.tabs.update(self.doc.id) { $0.isDirty = true }
+            self.refreshTitle()
         }
-        editors[id] = editor
         return editor
     }
 
-    func showEditor(for id: UUID) {
-        let editor = editor(for: id)
-        visibleEditor?.view.removeFromSuperview()
-        visibleEditor = editor
+    private func showEditor() {
         let v = editor.view
         content.addSubview(v, positioned: .below, relativeTo: statusBar)
         NSLayoutConstraint.activate([
@@ -143,44 +113,31 @@ final class NotepadWindowController: NSWindowController {
         window?.makeFirstResponder(editor.textView)
     }
 
-    // MARK: tabs
-
-    func reloadTabs() {
-        tabStrip.reload(tabs: tabs.tabs, selectedID: tabs.selectedID)
-        if let tab = tabs.tabs.first(where: { $0.id == tabs.selectedID }) {
-            window?.title = tab.title
-            window?.isDocumentEdited = tab.isDirty
-        }
+    /// Puts a decoded file into this window's document.
+    func load(_ decoded: DecodedText, from url: URL) {
+        editor.load(decoded.text)
+        tabs.update(doc.id) { $0.url = url; $0.format = decoded.format; $0.isDirty = false }
+        refreshTitle()
+        refreshStatusBar()
     }
 
-    @discardableResult
-    func newTab() -> UUID {
-        let id = tabs.newTab()
-        showEditor(for: id)
-        reloadTabs()
-        return id
+    func refreshTitle() {
+        let doc = self.doc
+        window?.title = doc.title
+        window?.isDocumentEdited = doc.isDirty
+        titleBar.documentName = doc.title
+        titleBar.isEdited = doc.isDirty
     }
 
-    func selectTab(_ id: UUID) {
-        tabs.select(id)
-        showEditor(for: tabs.selectedID)
-        reloadTabs()
-    }
+    /// False if the document has unsaved changes and the user cancelled.
+    func confirmClose() -> Bool { documentIO.confirmClose() }
 
-    /// Closes a tab without any unsaved-changes prompt (callers confirm first). The last tab closes the window.
-    func closeTab(_ id: UUID) {
-        let wasSelected = id == tabs.selectedID
-        let outcome = tabs.close(id)
-        editors[id]?.view.removeFromSuperview()
-        editors[id] = nil
-        switch outcome {
-        case .lastTabClosed:
-            visibleEditor = nil
-            window?.close()
-        case .closed:
-            if wasSelected { showEditor(for: tabs.selectedID) }
-            reloadTabs()
-        }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { confirmClose() }
+    func windowDidBecomeMain(_ notification: Notification) { ActionRouter.shared.activeController = self }
+
+    @objc func changeFont(_ sender: NSFontManager?) {
+        guard let manager = sender else { return }
+        setFont(manager.convert(editorFont))
     }
 
     func setWordWrap(_ on: Bool) { wordWrap = on; applyViewSettings() }
@@ -189,15 +146,15 @@ final class NotepadWindowController: NSWindowController {
     func setFont(_ font: NSFont) { editorFont = font; applyViewSettings() }
 
     private func applyViewSettings() {
-        for editor in editors.values { editor.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont) }
+        editor.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
         statusBar.isHidden = !statusBarVisible
         statusBarHeight.constant = statusBarVisible ? StatusBarView.height : 0
         refreshStatusBar()
     }
 
     func refreshStatusBar() {
-        guard statusBarVisible, let editor = visibleEditor,
-              let tab = tabs.tabs.first(where: { $0.id == editor.tabID }) else { return }
+        guard statusBarVisible else { return }
+        let tab = doc
         let (line, column) = FindEngine.lineColumn(in: editor.text, utf16Offset: editor.textView.selectedRange().location)
         statusBar.update(line: line, column: column, zoomPercent: zoomPercent,
                          lineEnding: tab.format.lineEnding, encoding: tab.format.encoding)
@@ -205,15 +162,5 @@ final class NotepadWindowController: NSWindowController {
 
     private func applyThemeToWindow() {
         window?.backgroundColor = AppearanceManager.shared.theme.titleBar.nsColor
-    }
-}
-
-extension NotepadWindowController: TabStripDelegate {
-    func tabStrip(_ strip: TabStripView, didSelect id: UUID) { selectTab(id) }
-    func tabStrip(_ strip: TabStripView, didRequestClose id: UUID) { closeTab(id) }
-    func tabStripDidRequestNewTab(_ strip: TabStripView) { newTab() }
-    func tabStrip(_ strip: TabStripView, didMove id: UUID, toIndex: Int) {
-        tabs.move(id, toIndex: toIndex)
-        reloadTabs()
     }
 }

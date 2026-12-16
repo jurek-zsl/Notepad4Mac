@@ -1,0 +1,142 @@
+import AppKit
+import NotepadCore
+
+/// The in-window "File Edit Format View Help" strip. Opens custom dropdowns; the editor keeps focus.
+final class MenuStripView: ThemedView {
+    weak var controller: NotepadWindowController?
+
+    private let menus = MenuModel.menus
+    private var hoverIndex: Int?
+    private var openIndex: Int?
+    private var openedByHover = false
+    private var panel: DropdownPanel?
+    private var monitors: [Any] = []
+    private var observers: [NSObjectProtocol] = []
+
+    private static let font = NSFont.systemFont(ofSize: 12)
+    private static let hPad: CGFloat = 8
+    private static let leading: CGFloat = 4
+
+    init() {
+        super.init(background: { $0.menuStrip })
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    // MARK: geometry and drawing
+
+    private func cellRect(_ i: Int) -> NSRect {
+        var x = Self.leading
+        for j in 0..<i { x += textWidth(j) + 2 * Self.hPad }
+        return NSRect(x: x, y: 1, width: textWidth(i) + 2 * Self.hPad, height: bounds.height - 2)
+    }
+
+    private func textWidth(_ i: Int) -> CGFloat {
+        (menus[i].title as NSString).size(withAttributes: [.font: Self.font]).width
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let t = theme
+        for i in menus.indices {
+            let r = cellRect(i)
+            if i == openIndex || i == hoverIndex { t.hover.nsColor.setFill(); r.fill() }
+            let attrs: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: t.menuText.nsColor]
+            let size = (menus[i].title as NSString).size(withAttributes: attrs)
+            (menus[i].title as NSString).draw(at: NSPoint(x: r.minX + Self.hPad, y: r.minY + (r.height - size.height) / 2), withAttributes: attrs)
+        }
+    }
+
+    // MARK: mouse
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private func index(at p: NSPoint) -> Int? { menus.indices.first { cellRect($0).contains(p) } }
+
+    override func mouseMoved(with event: NSEvent) {
+        let i = index(at: convert(event.locationInWindow, from: nil))
+        if i != hoverIndex { hoverIndex = i; needsDisplay = true }
+        if let i, openIndex != nil, i != openIndex { open(i); openedByHover = true }   // sliding across the strip switches menus
+    }
+
+    override func mouseExited(with event: NSEvent) { hoverIndex = nil; needsDisplay = true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return }
+        if openIndex == i {
+            if openedByHover { openedByHover = false } else { closeMenu() }   // first click on a hover-opened menu keeps it
+        } else {
+            open(i); openedByHover = false
+        }
+    }
+
+    // MARK: opening and closing
+
+    private func open(_ i: Int) {
+        closeMenu()
+        guard let controller, let window else { return }
+        let context = MenuContext(
+            isChecked: { ActionRouter.shared.isChecked($0, in: controller) },
+            isEnabled: { ActionRouter.shared.isEnabled($0, in: controller) },
+            activate: { [weak self] action in
+                self?.closeMenu()
+                DispatchQueue.main.async { ActionRouter.shared.perform(action, in: controller) }
+            })
+        let p = DropdownPanel(entries: menus[i].entries, context: context)
+        let cell = window.convertToScreen(convert(cellRect(i), to: nil))
+        p.show(topLeft: NSPoint(x: cell.minX, y: cell.minY))
+        panel = p
+        openIndex = i
+        installMonitors()
+        needsDisplay = true
+    }
+
+    func closeMenu() {
+        panel?.closeAll()
+        panel = nil
+        openIndex = nil
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors.removeAll()
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+        needsDisplay = true
+    }
+
+    private func installMonitors() {
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            guard let self, self.panel != nil else { return event }
+            if event.window is DropdownPanel { return event }
+            if event.window === self.window, self.bounds.contains(self.convert(event.locationInWindow, from: nil)) { return event }
+            self.closeMenu()
+            return nil   // a click that dismisses a menu does nothing else
+        } as Any)
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, let top = self.panel?.deepest, let open = self.openIndex else { return event }
+            switch event.keyCode {
+            case 53: self.closeMenu()                                   // esc
+            case 125: top.moveSelection(by: 1)                          // down
+            case 126: top.moveSelection(by: -1)                         // up
+            case 36, 76: top.activateSelection()                        // return, enter
+            case 123:                                                   // left
+                if top !== self.panel { self.panel?.closeChild() } else { self.open((open + self.menus.count - 1) % self.menus.count) }
+            case 124:                                                   // right
+                if top.selectedRowIsSubmenu { top.openSelectedSubmenu() } else if top === self.panel { self.open((open + 1) % self.menus.count) }
+            default: return event
+            }
+            return nil
+        } as Any)
+        let nc = NotificationCenter.default
+        let close: (Notification) -> Void = { [weak self] _ in self?.closeMenu() }
+        observers.append(nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: close))
+        observers.append(nc.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: close))
+        observers.append(nc.addObserver(forName: NSWindow.didMoveNotification, object: window, queue: .main, using: close))
+        observers.append(nc.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main, using: close))
+    }
+}

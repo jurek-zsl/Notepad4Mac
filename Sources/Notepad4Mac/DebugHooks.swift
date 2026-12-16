@@ -22,16 +22,12 @@ enum DebugHooks {
         if let file = env["NOTEPAD_LOAD"], let text = try? String(contentsOfFile: file, encoding: .utf8) {
             controller.currentEditor?.load(text)
         }
-        if let n = env["NOTEPAD_TABS"].flatMap(Int.init), n > 1 {
-            // Name the first tab and add n-1 more named tabs; the third one is dirty and selected.
-            let first = controller.tabs.tabs[0].id
-            controller.tabs.update(first) { $0.url = URL(fileURLWithPath: "/tmp/readme.txt") }
-            for i in 2...n {
-                let id = controller.newTab()
-                controller.tabs.update(id) { $0.url = URL(fileURLWithPath: "/tmp/notes-\(i).txt") }
-                if i == 3 { controller.tabs.update(id) { $0.isDirty = true } }
+        if let raw = env["NOTEPAD_ACTION"], let action = AppAction(rawValue: raw) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                NSLog("N4M running action \(raw)")
+                ActionRouter.shared.perform(action, in: controller)
+                NSLog("N4M action \(raw) returned")
             }
-            if n >= 3 { controller.selectTab(controller.tabs.tabs[2].id) } else { controller.reloadTabs() }
         }
         if env["NOTEPAD_WRAP"] != nil { controller.setWordWrap(true) }
         if env["NOTEPAD_STATUSBAR"] != nil { controller.setShowStatusBar(true) }
