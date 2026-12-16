@@ -1,0 +1,90 @@
+import AppKit
+import ImageIO
+import NotepadCore
+
+/// One decoded sprite. One sprite pixel is drawn as one point (two device pixels on Retina), never smoothed.
+struct Sprite {
+    let image: CGImage
+    var size: NSSize { NSSize(width: image.width, height: image.height) }
+}
+
+/// The three pieces of a skinned title bar row.
+struct TitleRow {
+    var left, tile, right: Sprite
+}
+
+/// Every sprite Notepad4Mac takes from a skin. A property is nil when its source bitmap is missing, cannot be decoded,
+/// or is smaller than the sprite's rectangle, so callers fall back to the default drawing piece by piece.
+final class SkinArt {
+    let titleActive, titleInactive: TitleRow?
+    let leftTile, rightTile: Sprite?
+    let scrollHandle, scrollHandlePressed: Sprite?
+    let minimize, minimizePressed, maximize, maximizePressed, close, closePressed: Sprite?
+    let menuTile, statusTile: Sprite?
+
+    init(package: SkinPackage) {
+        let pledit = package.pleditBMP.flatMap(Self.decode)
+        let titlebar = package.titlebarBMP.flatMap(Self.decode)
+
+        func cut(_ sheet: CGImage?, _ r: SpriteRect) -> Sprite? {
+            guard let sheet, r.fits(in: PixelSize(width: sheet.width, height: sheet.height)),
+                  let image = sheet.cropping(to: CGRect(x: r.x, y: r.y, width: r.width, height: r.height)) else { return nil }
+            return Sprite(image: image)
+        }
+        func row(_ l: SpriteRect, _ t: SpriteRect, _ r: SpriteRect) -> TitleRow? {
+            guard let l = cut(pledit, l), let t = cut(pledit, t), let r = cut(pledit, r) else { return nil }
+            return TitleRow(left: l, tile: t, right: r)
+        }
+
+        titleActive = row(SkinLayout.topLeftActive, SkinLayout.topTileActive, SkinLayout.topRightActive)
+        titleInactive = row(SkinLayout.topLeftInactive, SkinLayout.topTileInactive, SkinLayout.topRightInactive)
+        leftTile = cut(pledit, SkinLayout.leftTile)
+        rightTile = cut(pledit, SkinLayout.rightTile)
+        scrollHandle = cut(pledit, SkinLayout.scrollHandle)
+        scrollHandlePressed = cut(pledit, SkinLayout.scrollHandlePressed)
+        minimize = cut(titlebar, SkinLayout.minimize)
+        minimizePressed = cut(titlebar, SkinLayout.minimizePressed)
+        maximize = cut(titlebar, SkinLayout.shade)
+        maximizePressed = cut(titlebar, SkinLayout.shadePressed)
+        close = cut(titlebar, SkinLayout.close)
+        closePressed = cut(titlebar, SkinLayout.closePressed)
+        menuTile = package.npMenuBMP.flatMap(Self.decode).map(Sprite.init)
+        statusTile = package.npStatusBMP.flatMap(Self.decode).map(Sprite.init)
+    }
+
+    private static func decode(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+}
+
+extension Crisp {
+    enum Axis { case horizontal, vertical }
+
+    /// Draws `s` at whole-point `origin`, one sprite pixel per point, without smoothing. Works in flipped views.
+    static func sprite(_ s: Sprite, at origin: NSPoint) {
+        let rect = NSRect(x: origin.x.rounded(), y: origin.y.rounded(), width: s.size.width, height: s.size.height)
+        let ctx = NSGraphicsContext.current
+        let old = ctx?.imageInterpolation
+        ctx?.imageInterpolation = .none
+        NSImage(cgImage: s.image, size: s.size).draw(
+            in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+            hints: [.interpolation: NSNumber(value: NSImageInterpolation.none.rawValue)])
+        if let old { ctx?.imageInterpolation = old }
+    }
+
+    /// Repeats `s` along `axis` across `rect`, clipped to it, starting at its top-left.
+    static func tile(_ s: Sprite, in rect: NSRect, axis: Axis) {
+        let r = snapped(rect)
+        guard r.width > 0, r.height > 0, s.size.width > 0, s.size.height > 0 else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: r).addClip()
+        switch axis {
+        case .horizontal:
+            for x in stride(from: r.minX, to: r.maxX, by: s.size.width) { sprite(s, at: NSPoint(x: x, y: r.minY)) }
+        case .vertical:
+            for y in stride(from: r.minY, to: r.maxY, by: s.size.height) { sprite(s, at: NSPoint(x: r.minX, y: y)) }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
