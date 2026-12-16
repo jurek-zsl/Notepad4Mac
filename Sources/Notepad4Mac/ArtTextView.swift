@@ -35,6 +35,8 @@ final class ArtTextView: NSTextView {
     /// Corners first so they win, then the centre watermark; a picture that would overlap one already placed is left out.
     private static let drawOrder: [ArtCorner] = [.topLeft, .topRight, .bottomLeft, .bottomRight, .center]
 
+    override func draw(_ dirtyRect: NSRect) { SkinFont.render { super.draw(dirtyRect) } }
+
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard let art = SkinStore.shared.art, SkinStore.shared.showsArt, art.hasBackdrop else { return }

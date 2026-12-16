@@ -13,7 +13,10 @@ final class ThemedLabel: NSTextField {
         isBordered = false
         drawsBackground = false
         isSelectable = false
-        font = .systemFont(ofSize: 12)
+        lineBreakMode = .byClipping
+        maximumNumberOfLines = 1
+        cell?.wraps = false
+        cell?.isScrollable = false
         translatesAutoresizingMaskIntoConstraints = false
         NotificationCenter.default.addObserver(self, selector: #selector(restyle), name: .themeDidChange, object: nil)
         restyle()
@@ -21,7 +24,12 @@ final class ThemedLabel: NSTextField {
 
     required init?(coder: NSCoder) { fatalError("not used") }
     deinit { NotificationCenter.default.removeObserver(self) }
-    @objc private func restyle() { textColor = AppearanceManager.shared.theme.menuText.nsColor }
+    @objc private func restyle() {
+        textColor = AppearanceManager.shared.theme.menuText.nsColor
+        font = SkinFont.interface()
+    }
+
+    override func draw(_ dirtyRect: NSRect) { SkinFont.render { super.draw(dirtyRect) } }
 }
 
 /// A push button: flat box, hover and pressed fills, and a heavier outline for the default button.
@@ -31,7 +39,7 @@ final class FlatButton: ThemedView {
     let isDefault: Bool
     private var isHovered = false
     private var isPressed = false
-    private static let font = NSFont.systemFont(ofSize: 12)
+    private static var font: NSFont { SkinFont.interface() }
 
     init(title: String, isDefault: Bool = false) {
         self.title = title
@@ -64,7 +72,11 @@ final class FlatButton: ThemedView {
         if inside { onClick?() }
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func themeChanged() { invalidateIntrinsicContentSize(); super.themeChanged() }
+
+    override func draw(_ dirtyRect: NSRect) { SkinFont.render { drawContents() } }
+
+    private func drawContents() {
         let t = theme
         let base = t.menuStrip.mixed(with: t.menuText, 0.07)
         Crisp.fill(bounds, (isPressed ? t.border : isHovered ? t.hover : base).nsColor)
@@ -82,7 +94,7 @@ final class FlatToggle: ThemedView {
     var onChange: ((Bool) -> Void)?
     private let title: String
     private let isRadio: Bool
-    private static let font = NSFont.systemFont(ofSize: 12)
+    private static var font: NSFont { SkinFont.interface() }
     private static let box: CGFloat = 13
 
     init(title: String, isRadio: Bool = false) {
@@ -106,7 +118,11 @@ final class FlatToggle: ThemedView {
         onChange?(isOn)
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func themeChanged() { invalidateIntrinsicContentSize(); super.themeChanged() }
+
+    override func draw(_ dirtyRect: NSRect) { SkinFont.render { drawContents() } }
+
+    private func drawContents() {
         let t = theme
         let top = ((bounds.height - Self.box) / 2).rounded(.down)
         let r = NSRect(x: 0, y: top, width: Self.box, height: Self.box)
@@ -161,7 +177,6 @@ final class FlatField: ThemedView, NSTextFieldDelegate {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 12)
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.delegate = self
@@ -179,7 +194,10 @@ final class FlatField: ThemedView, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func themeChanged() { restyle(); super.themeChanged() }
-    private func restyle() { field.textColor = theme.pageText.nsColor }
+    private func restyle() {
+        field.textColor = theme.pageText.nsColor
+        field.font = SkinFont.interface()
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
@@ -245,14 +263,16 @@ final class DialogTitleBar: ThemedView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_ dirtyRect: NSRect) { SkinFont.render { drawContents(dirtyRect) } }
+
+    private func drawContents(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         if let row = SkinStore.shared.art?.titleActive {
             Crisp.sprite(row.left, at: .zero)
             Crisp.tile(row.tile, in: NSRect(x: row.left.size.width, y: 0, width: bounds.width - row.left.size.width, height: TitleBarView.skinnedHeight), axis: .horizontal)
             return
         }
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: theme.menuText.nsColor]
+        let attrs: [NSAttributedString.Key: Any] = [.font: SkinFont.interface(), .foregroundColor: theme.menuText.nsColor]
         let size = (title as NSString).size(withAttributes: attrs)
         (title as NSString).draw(at: NSPoint(x: 12, y: ((bounds.height - size.height) / 2).rounded()), withAttributes: attrs)
     }

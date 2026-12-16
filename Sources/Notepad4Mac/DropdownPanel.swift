@@ -81,7 +81,7 @@ private final class DropdownContentView: ThemedView {
     private var selected: Int?
     private(set) var menuSize: NSSize = .zero
 
-    private static let font = NSFont.systemFont(ofSize: 12)
+    private static var font: NSFont { SkinFont.interface() }
     private static let itemHeight: CGFloat = 24
     private static let separatorHeight: CGFloat = 9
     private static let leftPad: CGFloat = 30

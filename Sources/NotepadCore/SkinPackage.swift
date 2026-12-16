@@ -26,6 +26,8 @@ public struct SkinPackage: Sendable {
     public let art: [ArtCorner: Data]
     /// Where each picture goes: the slot's corner unless `notepad.txt` says otherwise.
     public let artPlacements: [ArtCorner: ArtPlacement]
+    /// Fonts the skin asks for (installed fonts by name).
+    public let fonts: SkinFonts
     /// From `notepad.txt`: `Name=`, `Author=` and `ArtStrength=` (0 to 100; nil if absent or not a number).
     public let name, author: String?
     public let artStrength: Int?
@@ -85,6 +87,7 @@ public struct SkinPackage: Sendable {
         }
         art = pictures
         artPlacements = Dictionary(uniqueKeysWithValues: ArtCorner.allCases.map { ($0, ArtPlacement(slot: $0, ini: notepad)) })
+        fonts = SkinFonts(ini: notepad)
         name = notepadIni?.value("Name").flatMap { $0.isEmpty ? nil : $0 }
         author = notepadIni?.value("Author").flatMap { $0.isEmpty ? nil : $0 }
         artStrength = notepadIni?.value("ArtStrength").flatMap { Int($0) }.map { min(max($0, 0), 100) }

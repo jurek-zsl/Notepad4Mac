@@ -16,6 +16,7 @@ final class FindReplacePanel: NSPanel {
 
     private let findField = FlatField()
     private let replaceField = FlatField()
+    private let findLabel = ThemedLabel("Find what:")
     private let replaceLabel = ThemedLabel("Replace with:")
     private let matchCase = FlatToggle(title: "Match case")
     private let wrap = FlatToggle(title: "Wrap around")
@@ -46,7 +47,6 @@ final class FindReplacePanel: NSPanel {
     @objc private func applyThemeColors() { backgroundColor = AppearanceManager.shared.theme.menuStrip.nsColor }
 
     private func build() {
-        let findLabel = ThemedLabel("Find what:")
         [findLabel, replaceLabel].forEach { $0.alignment = .right }
         findField.onReturn = { [weak self] in self?.findNext() }
         replaceField.onReturn = { [weak self] in self?.findNext() }
@@ -54,9 +54,9 @@ final class FindReplacePanel: NSPanel {
 
         grid.addRow(with: [findLabel, findField])
         grid.addRow(with: [replaceLabel, replaceField])
-        grid.column(at: 0).width = 84
-        grid.column(at: 1).width = 200
+        for field in [findField, replaceField] { field.widthAnchor.constraint(equalToConstant: 200).isActive = true }
         grid.rowSpacing = 8
+        for row in 0..<2 { grid.row(at: row).height = 22; grid.row(at: row).yPlacement = .center }
         grid.columnSpacing = 8
 
         let checks = NSStackView(views: [matchCase, wrap])
@@ -128,6 +128,7 @@ final class FindReplacePanel: NSPanel {
         replaceButton.isHidden = !replace
         replaceAllButton.isHidden = !replace
         titleBar.title = replace ? "Replace" : "Find"
+        grid.column(at: 0).width = ceil(max(findLabel.intrinsicContentSize.width, replaceLabel.intrinsicContentSize.width)) + 2   // follows the skin's font
         contentView?.needsLayout = true
         contentView?.layoutSubtreeIfNeeded()
         setContentSize(contentView?.fittingSize ?? frame.size)

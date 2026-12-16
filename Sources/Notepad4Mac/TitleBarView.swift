@@ -7,7 +7,7 @@ final class TitleBarView: ThemedView {
     static let defaultHeight: CGFloat = 32
     static let skinnedHeight: CGFloat = 20
     static let appName = "Notepad4Mac"
-    private static let nameFont = NSFont.systemFont(ofSize: 12)
+    private static var nameFont: NSFont { SkinFont.interface() }
 
     var documentName = "Untitled" { didSet { needsDisplay = true } }
     var isEdited = false { didSet { needsDisplay = true } }
@@ -95,6 +95,10 @@ final class TitleBarView: ThemedView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        SkinFont.render { drawContents(dirtyRect) }
+    }
+
+    private func drawContents(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         if let row = skinRow { drawSkinned(row); return }
         drawIcon(in: NSRect(x: 10, y: 8, width: 16, height: 16))

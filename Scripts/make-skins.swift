@@ -416,7 +416,7 @@ for p in palettes {
     try art.topRight.png().write(to: work.appendingPathComponent("art-top-right.png"))
     try art.bottomRight.png().write(to: work.appendingPathComponent("art-bottom-right.png"))
     let pledit = "[Text]\r\nNormal=\(p.fg.hex)\r\nCurrent=\(p.current.hex)\r\nNormalBG=\(p.bg.hex)\r\nSelectedBG=\(p.selection.hex)\r\nFont=Courier New\r\nmbBG=\(p.menuBG.hex)\r\nmbFG=\(p.menuFG.hex)\r\n"
-    let notepad = "[Notepad]\r\nName=\(p.name)\r\nAuthor=Notepad4Mac\r\nArtStrength=\(p.artStrength)\r\nMenuBG=\(p.menuBG.hex)\r\nMenuFG=\(p.menuFG.hex)\r\nMenuHover=\(p.hover.hex)\r\nStatusBG=\(p.statusBG.hex)\r\nStatusFG=\(p.statusFG.hex)\r\nBorder=\(p.border.hex)\r\n"
+    let notepad = "[Notepad]\r\nName=\(p.name)\r\nAuthor=Notepad4Mac\r\nArtStrength=\(p.artStrength)\r\nMenuBG=\(p.menuBG.hex)\r\nMenuFG=\(p.menuFG.hex)\r\nMenuHover=\(p.hover.hex)\r\nStatusBG=\(p.statusBG.hex)\r\nStatusFG=\(p.statusFG.hex)\r\nBorder=\(p.border.hex)\r\n" + (p.name == "Phosphor" ? "Font=Monaco\r\nFontSize=11\r\nEditorFont=Monaco\r\nEditorFontSize=12\r\nFontSmooth=off\r\n" : "")
     try pledit.write(to: work.appendingPathComponent("pledit.txt"), atomically: true, encoding: .utf8)
     try notepad.write(to: work.appendingPathComponent("notepad.txt"), atomically: true, encoding: .utf8)
 

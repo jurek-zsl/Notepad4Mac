@@ -9,7 +9,7 @@ Every file name is matched without regard to case, and may sit inside a folder i
 
 | File | Size | What it does |
 |---|---|---|
-| `notepad.txt` | text | Name, author, colours, picture strength (below) |
+| `notepad.txt` | text | Name, author, colours, picture strength, picture placement, fonts (below) |
 | `pledit.txt` | text | Winamp's playlist colours; the page and text colours come from here (optional if `notepad.txt` is enough) |
 | `pledit.bmp` | 280 x 186 | Frame pieces for the window edges and scroll bar (the Winamp playlist sheet) |
 | `titlebar.bmp` | 344 x 87 | Title bar corners and tile, and the three caption buttons |
@@ -82,6 +82,32 @@ Anchored pictures keep the 8 point margin to the edge (centred ones are centred)
 the picture is always kept inside the text area. With `scroll` the picture is placed in the whole document, so
 `bottom-right` means the end of the text. Bad values are ignored. Pictures are placed corners first, then the middle one;
 whichever would overlap one already placed is left out.
+
+## Fonts
+
+A skin can ask for fonts by name, with these optional keys in `notepad.txt`:
+
+```
+Font=Monaco
+FontSize=11
+EditorFont=Monaco
+EditorFontSize=12
+FontSmooth=off
+```
+
+| Key | What it does |
+|---|---|
+| `Font` | The interface text: menus, status bar, title and the Find / Replace box |
+| `FontSize` | Its size in points, 9 to 16 (default 12) |
+| `EditorFont` | The text area. Only a default: once someone picks a font in Format > Font, theirs wins |
+| `EditorFontSize` | Its size in points, 8 to 36 (default 13) |
+| `FontSmooth` | `off` draws text without smoothing, for a hard-edged bitmap look. Anything else leaves it on |
+
+A skin cannot carry a font file (font files are complicated to read and a skin is untrusted), so it can only name one
+that is already installed. If the name is not installed it is ignored and the normal font is used, so the skin never
+breaks. Every Mac has Monaco, Menlo and Courier; a pixel font such as Silkscreen only works for people who installed it.
+`Phosphor` uses Monaco with smoothing off as an example. Smoothing applies to text the app draws itself; the system's
+own dialogs (for example Go To Line) keep theirs.
 
 ## Art on and off
 

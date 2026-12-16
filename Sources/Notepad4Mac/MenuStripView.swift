@@ -15,7 +15,7 @@ final class MenuStripView: ThemedView {
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
 
-    private static let font = NSFont.systemFont(ofSize: 12)
+    private static var font: NSFont { SkinFont.interface() }
     private static let hPad: CGFloat = 8
     private static let leading: CGFloat = 4
 
@@ -38,6 +38,10 @@ final class MenuStripView: ThemedView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        SkinFont.render { drawContents(dirtyRect) }
+    }
+
+    private func drawContents(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         if let tile = SkinStore.shared.art?.menuTile { Crisp.tile(tile, in: bounds, axis: .horizontal) }   // optional skin backdrop
         let t = theme

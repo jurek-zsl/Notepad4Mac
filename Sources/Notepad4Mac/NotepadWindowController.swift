@@ -26,7 +26,10 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     /// Shown unless the user turned it off; the choice is remembered for new windows and the next launch.
     private static let statusBarKey = "showStatusBar"
     private(set) var showStatusBar = UserDefaults.standard.object(forKey: NotepadWindowController.statusBarKey) as? Bool ?? true
-    private(set) var editorFont: NSFont = NSFont(name: "Menlo", size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
+    private static let defaultFont = NSFont(name: "Menlo", size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
+    /// Set once the user picks a font in Format > Font; until then the skin may supply the editor font.
+    private var chosenFont: NSFont?
+    var editorFont: NSFont { chosenFont ?? SkinFont.editor ?? Self.defaultFont }
 
     var statusBarVisible: Bool { showStatusBar && !wordWrap }
     var currentEditor: EditorViewController? { editor }
@@ -91,6 +94,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         applyThemeToWindow()
         NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.applyThemeToWindow()
+            if self?.chosenFont == nil { self?.applyViewSettings() }   // a skin can supply the editor font
         }
     }
 
@@ -228,7 +232,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         applyViewSettings()
     }
     func setZoom(_ percent: Int) { zoomPercent = min(max(percent, 10), 500); applyViewSettings() }
-    func setFont(_ font: NSFont) { editorFont = font; applyViewSettings() }
+    func setFont(_ font: NSFont) { chosenFont = font; applyViewSettings() }
 
     private func applyViewSettings() {
         editor.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
