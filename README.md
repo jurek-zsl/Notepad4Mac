@@ -9,6 +9,9 @@
 Hard-edged Windows-style frame, light and dark themes, and Winamp-style skins.
 Native AppKit, no dependencies, about a megabyte for a universal (Apple Silicon and Intel) app.
 
+**[Download for macOS](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)** · signed and notarized · Apple Silicon and Intel
+
+[![Release](https://img.shields.io/github/v/release/jurek-zsl/Notepad4Mac)](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)
 [![CI](https://github.com/jurek-zsl/Notepad4Mac/actions/workflows/ci.yml/badge.svg)](https://github.com/jurek-zsl/Notepad4Mac/actions/workflows/ci.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-lightgrey)
 ![Swift 6](https://img.shields.io/badge/Swift-6-orange)
@@ -26,10 +29,10 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
 
 | | |
 |---|---|
-| **Small** | A universal `.app`, with its icon and six skins, is about 1.3 MB on disk; the download is smaller still. |
+| **Small** | The universal `.app` (Apple Silicon and Intel, icon and six skins included) is about 1.3 MB; the `.dmg` download is under 1 MB. |
 | **Native** | Pure AppKit and Swift. No SwiftUI, no web view, no third-party packages. Only Apple frameworks. |
 | **Crisp** | The frame, menus, scroll bars and caption buttons are drawn by the app on whole pixels with anti-aliasing off, so edges stay hard like the original. Text keeps normal macOS rendering. |
-| **Private** | No network access, no telemetry, no accounts. |
+| **Private** | No network access, no telemetry, no accounts. Crash-recovery text stays in a folder only you can read. |
 
 ## Features
 
