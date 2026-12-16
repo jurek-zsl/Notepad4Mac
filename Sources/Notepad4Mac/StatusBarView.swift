@@ -7,7 +7,7 @@ final class StatusBarView: ThemedView {
     private var fields: [(text: String, width: CGFloat)] = []
 
     init() {
-        super.init(background: { $0.menuStrip })
+        super.init(background: { $0.statusBar })
         update(line: 1, column: 1, zoomPercent: 100, lineEnding: .lf, encoding: .utf8)
     }
 
@@ -38,7 +38,7 @@ final class StatusBarView: ThemedView {
         let t = theme
         t.border.nsColor.setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: t.menuText.nsColor]
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: t.statusText.nsColor]
         var right = bounds.width
         for field in fields.reversed() {
             let left = right - field.width

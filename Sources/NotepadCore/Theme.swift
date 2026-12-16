@@ -3,6 +3,12 @@ public struct RGB: Equatable, Sendable {
     public let g: UInt8
     public let b: UInt8
 
+    public init(r: UInt8, g: UInt8, b: UInt8) {
+        self.r = r
+        self.g = g
+        self.b = b
+    }
+
     public init(hex: UInt32) {
         r = UInt8((hex >> 16) & 0xFF)
         g = UInt8((hex >> 8) & 0xFF)
@@ -21,6 +27,8 @@ public struct Theme: Equatable, Sendable {
     public let scrollTrack, scrollThumb, scrollThumbHover, arrow: RGB
     public let captionGlyph, closeHover, closeHoverGlyph: RGB
     public let selection: RGB
+    /// Caret, status bar background and status bar text (separate fields so skins can set them).
+    public let caret, statusBar, statusText: RGB
 
     /// Windows 10 Notepad. The title bar is light grey (not the screenshot's white) so tabs have contrast.
     public static let light = Theme(
@@ -31,7 +39,8 @@ public struct Theme: Equatable, Sendable {
         scrollTrack: RGB(hex: 0xF0F0F0), scrollThumb: RGB(hex: 0xCDCDCD),
         scrollThumbHover: RGB(hex: 0xA6A6A6), arrow: RGB(hex: 0x606060),
         captionGlyph: RGB(hex: 0x000000), closeHover: RGB(hex: 0xE81123), closeHoverGlyph: RGB(hex: 0xFFFFFF),
-        selection: RGB(hex: 0x0078D7))
+        selection: RGB(hex: 0x0078D7),
+        caret: RGB(hex: 0x000000), statusBar: RGB(hex: 0xFFFFFF), statusText: RGB(hex: 0x000000))
 
     /// Modelled on Windows 11 Notepad's dark theme; values tuned by eye.
     public static let dark = Theme(
@@ -42,7 +51,8 @@ public struct Theme: Equatable, Sendable {
         scrollTrack: RGB(hex: 0x2B2B2B), scrollThumb: RGB(hex: 0x5A5A5A),
         scrollThumbHover: RGB(hex: 0x777777), arrow: RGB(hex: 0xBFBFBF),
         captionGlyph: RGB(hex: 0xFFFFFF), closeHover: RGB(hex: 0xE81123), closeHoverGlyph: RGB(hex: 0xFFFFFF),
-        selection: RGB(hex: 0x264F78))
+        selection: RGB(hex: 0x264F78),
+        caret: RGB(hex: 0xFFFFFF), statusBar: RGB(hex: 0x1F1F1F), statusText: RGB(hex: 0xFFFFFF))
 
     public static func resolve(_ preference: AppearancePreference, systemIsDark: Bool) -> Theme {
         switch preference {

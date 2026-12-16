@@ -71,7 +71,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         let t = AppearanceManager.shared.theme
         textView.backgroundColor = t.page.nsColor
         textView.textColor = t.pageText.nsColor
-        textView.insertionPointColor = t.pageText.nsColor
+        textView.insertionPointColor = t.caret.nsColor
         textView.selectedTextAttributes = [.backgroundColor: t.selection.nsColor, .foregroundColor: NSColor.white]
         textView.typingAttributes[.foregroundColor] = t.pageText.nsColor
         scrollView.backgroundColor = t.scrollTrack.nsColor   // shows in the corner between the scrollbars
