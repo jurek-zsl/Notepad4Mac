@@ -92,3 +92,24 @@ Notepad-only extras (all optional, all in the same zip, ignored by Winamp): `not
 3. Skins with no `pledit.bmp`, no `pledit.txt`, or empty/garbled ini values.
 4. Hostile or corrupt zips: traversal names, huge entries, truncated central directory, unsupported compression.
 5. Low-contrast colour pairs (e.g. text equal to background).
+
+## Update (after implementation)
+
+Decisions taken while building, each with what it costs if it turns out wrong:
+
+- **Title bar corner.** The title bar tile runs to the right edge and the skin's top-right corner sprite is not drawn. The three real skins tested (spider5, Zelda_Amp_3, pokemon) all have minimise/maximise/close glyphs baked into that corner, which doubled up with our own caption buttons. Cost: no right end-cap art; `TitleRow.right` is decoded but unused.
+- **Horizontal scroller thickness.** When a skin has a right-edge tile, both scrollers become 20 pt thick (the scroller thickness is one class-level value). The horizontal scroller has no sprite arrows and uses a flat thumb in skin colours. Cost: a slightly thicker bottom scrollbar under skins.
+- **Scroller corner.** `FlatScrollView` paints the square where the two scrollers meet from `theme.scrollTrack`. AppKit paints it in system colours, so a skin looked different in light and dark mode. Cost: one small file; the default look is unchanged.
+- **Binary size.** `Scripts/build-app.sh` strips local symbols before signing. The skin code grew the binary from about 540 KB to 730 KB; stripping brings the bundle to about 510 KB. Cost: stack traces in a crash report show fewer function names.
+
+Verified on this machine (macOS arm64, release build, no skin selected):
+
+| Check | Result |
+|---|---|
+| Tests | 113 in 14 suites pass |
+| Skins snapshotted | 3 real Winamp skins and 3 original, each in light and dark: readable text, menus and status bar, no crash; each skin looks the same in light and dark |
+| First window | 0.36–0.40 s warm, 0.57 s on the first run after a rebuild (earlier range 0.29–0.51 s) |
+| Memory | 91–93 MB (earlier about 90 MB) |
+| Bundle | 508 KB including the three original skins (earlier 608 KB) |
+
+Not verified: the open panel behind **Install Skin…** and the "Not a usable skin" alert on screen (the harness cannot see them); the install and rejection logic itself was exercised without the UI. Real Winamp skins are never committed; the tests read them from `~/Library/Application Support/MacAmp/Skins` and skip when that folder is absent.

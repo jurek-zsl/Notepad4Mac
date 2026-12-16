@@ -9,6 +9,7 @@ APP=build/Notepad4Mac.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/Notepad4Mac "$APP/Contents/MacOS/Notepad4Mac"
+strip -x "$APP/Contents/MacOS/Notepad4Mac" 2>/dev/null   # drop local symbols (~40% smaller); signed below
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"; fi
 # Bundled skins; the app copies them to ~/Library/Application Support/Notepad4Mac/Skins on first launch.
 if ls Resources/Skins/*.wsz >/dev/null 2>&1; then mkdir -p "$APP/Contents/Resources/Skins" && cp Resources/Skins/*.wsz "$APP/Contents/Resources/Skins/"; fi
