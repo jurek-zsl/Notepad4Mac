@@ -29,7 +29,7 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
 
 | | |
 |---|---|
-| **Small** | The universal `.app` (Apple Silicon and Intel, icon and six skins included) is about 1.3 MB; the `.dmg` download is under 1 MB. |
+| **Small** | The universal `.app` (Apple Silicon and Intel, icon and six skins included) is about 1.5 MB; the `.dmg` download is about 1 MB. |
 | **Native** | Pure AppKit and Swift. No SwiftUI, no web view, no third-party packages. Only Apple frameworks. |
 | **Crisp** | The frame, menus, scroll bars and caption buttons are drawn by the app on whole pixels with anti-aliasing off, so edges stay hard like the original. Text keeps normal macOS rendering. |
 | **Private** | No network access, no telemetry, no accounts. Crash-recovery text stays in a folder only you can read. |
@@ -51,6 +51,13 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
   page numbers in the header and footer.
 - **Quick to open files:** File > Open Recent, drag files onto the window, drop them on the Dock icon, or run
   `notepad4mac file.txt` from a terminal (see [Command line](#command-line)).
+- **A scratchpad you keep around:** View > *Always on Top*, a *Window Opacity…* slider, *Reopen Last Files at
+  Startup* (on by default: the files that were open come back, never unsaved text that you discarded), and an
+  optional global hotkey, `⌃⌥N`, that opens a new window from any app. The hotkey needs no permission and sees only
+  that one key combination; it is off until you tick *New Window Hotkey* in the View menu, and while it is on the app
+  keeps running after you close its last window.
+- **`.LOG` files:** like Notepad, a file whose first line is `.LOG` gets the time and date added at its end each
+  time you open it.
 - **Light and dark:** follows macOS, or force either one from View > Appearance.
 - **Skins:** load real Winamp `.wsz` skins, or the app's own `.npsz` format, which adds pictures drawn for this app.
   Six original skins are included, and hovering one in the menu previews it. See [Skins](#skins).
@@ -60,6 +67,17 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
 **Download:** get `Notepad4Mac-<version>.dmg` from the [latest release](https://github.com/jurek-zsl/Notepad4Mac/releases/latest),
 open it and drag Notepad4Mac to Applications. The app is a universal binary (Apple Silicon and Intel), signed with a
 Developer ID certificate and notarized by Apple, so it opens without a Gatekeeper warning. It needs macOS 14 or later.
+
+**Homebrew:**
+
+```bash
+brew tap jurek-zsl/notepad4mac https://github.com/jurek-zsl/Notepad4Mac
+brew install --cask notepad4mac
+```
+
+This installs the same signed release, and also puts the `notepad4mac` command on your path. Recent Homebrew versions
+ask you to trust a third-party tap first (`brew trust jurek-zsl/notepad4mac`). The cask is in this repository
+(`Casks/notepad4mac.rb`), so it is not part of the main Homebrew list.
 
 **Build from source** (about a minute). You need a Swift 6 toolchain (Xcode 16 or newer, or the Command Line Tools):
 
@@ -104,9 +122,10 @@ original work and are copied to `~/Library/Application Support/Notepad4Mac/Skins
 stays deleted). Drop
 more files into that folder (**View > Skins > Open Skins Folder**) or use **Install Skin…**.
 
-- **`.npsz`** is the app's own format: a zip laid out like a Winamp skin, plus up to four pictures (one per corner of
-  the text area) made to look good behind text. Pictures are on by default, and **Show Skin Art** switches them off
-  per skin.
+- **`.npsz`** is the app's own format: a zip laid out like a Winamp skin, plus up to five pictures (one per corner of
+  the text area and a watermark for the middle) made to look good behind text. A skin can pin each picture to any of
+  nine places, move, scale and scroll it, and name an installed font (even switch smoothing off for a pixel look).
+  Pictures are on by default, and **Show Skin Art** switches them off per skin.
 - **`.wsz`** is the Winamp 2 format. Notepad4Mac reads the title bar, frame pieces and playlist colours, and derives
   readable page and text colours from them (it enforces a minimum contrast, so a skin can never make text
   unreadable). Winamp skins' pictures are off by default because they were not drawn for this window; turn them on
@@ -116,6 +135,8 @@ Skins are untrusted input: a skin is read in memory only, with limits on file co
 ever written to disk or run.
 
 Want to make one? [docs/making-skins.md](docs/making-skins.md) lists every file, size and setting.
+`Scripts/pack-skin.sh my-skin --watch` packs a folder into an `.npsz` and reinstalls it on every save, and the app
+reloads the skin it is showing, so you see each edit straight away.
 
 ## Development
 

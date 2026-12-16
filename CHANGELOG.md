@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Find and Replace** now use the app's own flat controls and follow light, dark and every skin (also with a skin's
+  title bar and font).
+- **Status bar** is on by default and the choice is remembered.
+- **Skin pictures:** each picture can be anchored to one of nine places, moved, scaled (1x to 4x) and made to scroll
+  with the text, with optional `notepad.txt` keys, and there is a fifth, centred watermark slot (`art-center.png`).
+  Skins without the keys look exactly as before.
+- **Skin fonts:** a skin can name an installed font for the interface and for the text area, set sizes, and switch text
+  smoothing off. Phosphor uses Monaco that way (new installs; an existing copy of Phosphor keeps its old look until
+  you delete it from the skins folder and install the new one).
+- **Live skin reload:** save the skin that is showing and open windows update. `Scripts/pack-skin.sh` checks a skin
+  folder against the limits, builds the `.npsz`, and with `--watch` reinstalls it on every save.
+- **Reopen Last Files at Startup** (on by default), **`.LOG` files**, **Always on Top**, **Window Opacity…**, and an
+  optional global **New Window Hotkey** (`⌃⌥N`, needs no permission).
+- **Homebrew:** `Casks/notepad4mac.rb`, so `brew tap jurek-zsl/notepad4mac https://github.com/jurek-zsl/Notepad4Mac`
+  and `brew install --cask notepad4mac` work. `Scripts/update-cask.sh` points it at a new release.
+
 ## 1.1.0
 
 - **Prebuilt download:** a universal (Apple Silicon and Intel) `.dmg`, signed with a Developer ID certificate and

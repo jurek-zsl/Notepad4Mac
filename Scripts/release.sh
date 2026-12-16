@@ -47,3 +47,4 @@ spctl --assess -vv --type exec "$APP" 2>&1 || true
 spctl --assess -vv --type open --context context:primary-signature "$DMG" 2>&1 || true
 (cd build && shasum -a 256 "$(basename "$DMG")" | tee "$(basename "$DMG").sha256")
 echo "Built $DMG"
+echo "Next: publish the GitHub release, then run Scripts/update-cask.sh and commit Casks/notepad4mac.rb."
