@@ -1,6 +1,6 @@
 # Notepad4Mac skins: design
 
-Status: awaiting approval. Self-read as the builder; two gaps fixed (zoom button sprite, one-time copy of bundled skins). Builds on `2026-12-16-notepad4mac-design.md`.
+Status: implemented. The updates at the end (our own `.npsz` format, backdrop art) supersede the earlier sections where they differ: the bundled skins are now `.npsz`, and Winamp `.wsz` pictures are off by default. How to make a skin: [making-skins.md](../making-skins.md). Builds on [notepad4mac.md](notepad4mac.md).
 
 ## Intent
 

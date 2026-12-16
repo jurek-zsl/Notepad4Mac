@@ -1,6 +1,6 @@
 # Notepad4Mac: design
 
-Status: revised 2026-12-16 (tabs, dark mode and the "Notepad4Mac" title added). Awaiting approval. Nothing is built yet.
+Status: original design notes, kept for history. The shipped app differs in one big way: tabs were dropped in favour of one document per window. Everything else below (frame, menus, dark mode, find/replace) was built as described; the skin system has its own document, [skins.md](skins.md).
 
 ## Intent
 
