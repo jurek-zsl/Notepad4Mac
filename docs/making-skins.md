@@ -124,5 +124,26 @@ skin fail to install with a message.
 ## Starting point
 
 `Resources/Skins/*.npsz` in this repository are six complete examples, made by `Scripts/make-skins.swift`.
-Unzip one (`unzip Phosphor.npsz -d my-skin`), change the colours and pictures, and zip it back up with
-`cd my-skin && zip -r ../my-skin.npsz .`.
+Unzip one into a folder to start from it:
+
+```
+unzip Resources/Skins/Phosphor.npsz -d my-skin
+```
+
+## Packing and trying a skin
+
+`Scripts/pack-skin.sh` turns the folder into an `.npsz`, after checking it against the limits above (picture sizes,
+file sizes, number of files) and telling you what is wrong in plain words:
+
+```
+Scripts/pack-skin.sh my-skin              # makes my-skin.npsz next to the folder
+Scripts/pack-skin.sh my-skin --install    # also puts it in the skins folder, so View > Skins lists it
+Scripts/pack-skin.sh my-skin --watch      # installs it, then again every time you save a file in the folder
+```
+
+Files in the folder that a skin does not use (`.DS_Store`, notes, sub-folders) are left out.
+
+**Live reload:** the app notices when the skin it is showing is saved again, and updates open windows a moment later,
+with no need to choose it again. So the quickest way to line up pictures is to pick the skin once in
+View > Skins, run `--watch`, and edit `notepad.txt` or the images: every save shows up in the window. If a save is
+not a readable skin (for example a half-written file), the previous version stays on screen.

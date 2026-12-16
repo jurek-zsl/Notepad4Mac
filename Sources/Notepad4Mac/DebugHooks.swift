@@ -10,6 +10,7 @@ import NotepadCore
 ///   NOTEPAD_MENUSNAP=<menu>:<png>         snapshot a dropdown; NOTEPAD_MENUSUB=1 steps into View > Skins
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
 ///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
+///   NOTEPAD_SNAPSHOTDELAY=<seconds>       wait this long before the snapshot (to change a skin file while the app runs)
 ///   NOTEPAD_PRINTPDF=/path.pdf            print the first window to a PDF without any panel, then quit
 ///   NOTEPAD_PANELSNAP=/path.png           with NOTEPAD_ACTION=find|replace: render the Find panel to a PNG, then quit
 ///   NOTEPAD_DUMP=/path.txt                write "<title> | <dirty> | <text>" to a file and exit without any save prompt
@@ -98,7 +99,7 @@ enum DebugHooks {
         if env["NOTEPAD_WRAP"] != nil { controller.setWordWrap(true) }
         if env["NOTEPAD_STATUSBAR"] != nil { controller.setShowStatusBar(true, remember: false) }
         guard let path = env["NOTEPAD_SNAPSHOT"] else { return }
-        let snapshotDelay = env["NOTEPAD_ACTION"] == nil ? 0.8 : 1.6   // after NOTEPAD_ACTION has run (at 1.0 s)
+        let snapshotDelay = env["NOTEPAD_SNAPSHOTDELAY"].flatMap(Double.init) ?? (env["NOTEPAD_ACTION"] == nil ? 0.8 : 1.6)   // after NOTEPAD_ACTION has run (at 1.0 s)
         DispatchQueue.main.asyncAfter(deadline: .now() + snapshotDelay) {
             controller.window?.contentView?.layoutSubtreeIfNeeded()
             if let view = controller.window?.contentView,

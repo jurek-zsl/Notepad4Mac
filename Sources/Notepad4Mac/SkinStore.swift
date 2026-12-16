@@ -95,18 +95,22 @@ final class SkinStore {
     /// Loads and applies a skin from the skins folder, by file name. On failure the current look is kept and the error thrown.
     func select(name: String) throws {
         guard !name.isEmpty, !name.contains("/"), !name.contains(":"), let format = SkinFormat.format(ofFileName: name) else { throw SkinError.notASkin }
-        let loaded = try Self.load(Self.folderURL.appendingPathComponent(name), format: format)
+        let url = Self.folderURL.appendingPathComponent(name)
+        let loaded = try Self.load(url, format: format)
         apply(loaded, name: name)
+        startWatching(url)
         if persists { UserDefaults.standard.set(name, forKey: Self.selectionKey) }
     }
 
     /// Debug: applies a skin file from anywhere, without saving the choice.
     func selectFile(at url: URL) throws {
         apply(try Self.load(url, format: SkinFormat.format(ofFileName: url.lastPathComponent) ?? .wsz), name: nil)
+        startWatching(url)
     }
 
     func deselect() {
         beforePreview = nil
+        startWatching(nil)
         package = nil; art = nil; selectedName = nil
         if persists { UserDefaults.standard.removeObject(forKey: Self.selectionKey) }
         AppearanceManager.shared.themeInputsChanged()
@@ -124,6 +128,37 @@ final class SkinStore {
         art = SkinArt(package: loaded)
         selectedName = name
         AppearanceManager.shared.themeInputsChanged()
+    }
+
+    // MARK: live reload
+
+    private var watchTimer: Timer?
+    private var watchedURL: URL?
+    private var watcher = FileChangeWatcher(initial: nil)
+
+    /// Polls the active skin file (one `stat` every 0.6 s) so a skin that is saved again, for example by
+    /// `Scripts/pack-skin.sh`, shows up in the open windows without choosing it again.
+    private func startWatching(_ url: URL?) {
+        watchTimer?.invalidate()
+        watchTimer = nil
+        watchedURL = url
+        guard let url else { return }
+        watcher = FileChangeWatcher(initial: FileStamp(url: url))
+        let timer = Timer(timeInterval: 0.6, repeats: true) { [weak self] _ in self?.checkForChange() }
+        RunLoop.main.add(timer, forMode: .common)
+        watchTimer = timer
+    }
+
+    private func checkForChange() {
+        guard let url = watchedURL, beforePreview == nil else { return }   // a hover preview is showing: look again next tick
+        guard watcher.observe(FileStamp(url: url)), let format = SkinFormat.format(ofFileName: url.lastPathComponent) else { return }
+        do {
+            let loaded = try Self.load(url, format: format)
+            previewCache[url.lastPathComponent] = nil
+            apply(loaded, name: selectedName)
+        } catch {
+            NSLog("Notepad4Mac: skin %@ was saved but could not be read, keeping the previous version: %@", url.lastPathComponent, "\(error)")
+        }
     }
 
     /// Older versions saved the name without its extension (always a `.wsz`).
