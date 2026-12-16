@@ -1,10 +1,14 @@
 import AppKit
 
 /// The editor's text view. Besides the page colour it paints the skin's backdrop art (player picture top right, equaliser
-/// picture bottom left of the visible area) at low strength, before the glyphs, so text always reads on top.
+/// picture bottom right of the visible area) at low strength, before the glyphs, so text always reads on top.
 final class ArtTextView: NSTextView {
     private static let margin: CGFloat = 8
-    private static let strength: CGFloat = 0.3
+    /// How strongly the art shows (0...1). NOTEPAD_ARTSTRENGTH overrides it for snapshots.
+    static var strength: CGFloat = {
+        if let raw = ProcessInfo.processInfo.environment["NOTEPAD_ARTSTRENGTH"], let v = Double(raw) { return CGFloat(min(max(v, 0), 1)) }
+        return 0.6
+    }()
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
@@ -21,6 +25,6 @@ final class ArtTextView: NSTextView {
             Crisp.sprite(sprite, at: r.origin, alpha: Self.strength)
         }
         place(art.mainArt, x: { v.maxX - $0 - m }, y: { _ in v.minY + m })   // flipped view: minY is the top
-        place(art.eqArt, x: { _ in v.minX + m }, y: { v.maxY - $0 - m })
+        place(art.eqArt, x: { v.maxX - $0 - m }, y: { v.maxY - $0 - m })   // right side too: text starts on the left
     }
 }

@@ -67,9 +67,9 @@ private struct Canvas {
 
     @Test func shapesTouchingTheBorderAreNotEatenAway() {
         var c = Canvas(30, 30)
-        c.paint(0, 0, 12, 12, yellow)
+        c.paint(0, 0, 14, 14, yellow)
         let out = c.filtered()
-        #expect(c.alpha(out, 0, 0) == 255 && c.alpha(out, 11, 11) == 255)
+        #expect(c.alpha(out, 0, 0) == 255 && c.alpha(out, 13, 13) == 255)
     }
 
     @Test func colourIsKeptAndOnlyAlphaChanges() {
@@ -84,6 +84,15 @@ private struct Canvas {
     @Test func nonDarkArtIsLeftWhole() {
         let c = Canvas(20, 20, fill: (60, 120, 60))
         #expect(stride(from: 3, to: c.filtered().count, by: 4).allSatisfy { c.filtered()[$0] == 255 })
+    }
+
+    @Test func tinyFloatingIslandsAreRemovedButRealShapesStay() {
+        var c = Canvas(80, 40)
+        c.paint(5, 5, 8, 8, yellow)       // a stray 64 px fleck (an ear tip with its body cut away)
+        c.paint(30, 5, 20, 20, yellow)    // a real shape
+        let out = c.filtered()
+        #expect(c.alpha(out, 8, 8) == 0)
+        #expect(c.alpha(out, 40, 15) == 255)
     }
 
     @Test func aWrongSizedBufferIsReturnedUntouched() {
