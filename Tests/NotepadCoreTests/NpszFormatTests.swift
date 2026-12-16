@@ -90,3 +90,22 @@ enum PNGFixture {
         #expect(try package([("notepad.txt", Data("MenuBG=#000000\n".utf8))]).artStrength == nil)
     }
 }
+
+@Suite struct SkinDisplayNameTests {
+    @Test func dropsTheExtensionWhenTheNameIsUnique() {
+        let all = ["Amber.npsz", "spider5.wsz"]
+        #expect(SkinFormat.displayName(ofFileName: "Amber.npsz", among: all) == "Amber")
+        #expect(SkinFormat.displayName(ofFileName: "spider5.wsz", among: all) == "spider5")
+    }
+
+    @Test func keepsTheExtensionWhenTwoFormatsShareAName() {
+        let all = ["Blueprint.npsz", "Blueprint.wsz", "Amber.npsz"]
+        #expect(SkinFormat.displayName(ofFileName: "Blueprint.npsz", among: all) == "Blueprint.npsz")
+        #expect(SkinFormat.displayName(ofFileName: "blueprint.WSZ", among: all) == "blueprint.WSZ")
+        #expect(SkinFormat.displayName(ofFileName: "Amber.npsz", among: all) == "Amber")
+    }
+
+    @Test func leavesUnknownExtensionsAlone() {
+        #expect(SkinFormat.displayName(ofFileName: "notes.txt", among: ["notes.txt"]) == "notes.txt")
+    }
+}

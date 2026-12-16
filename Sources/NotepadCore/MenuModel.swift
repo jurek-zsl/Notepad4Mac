@@ -29,8 +29,8 @@ public enum MenuEntry: Sendable {
     case item(title: String, action: AppAction, shortcut: Shortcut?, checkable: Bool)
     case separator
     case submenu(title: String, entries: [MenuEntry])
-    /// An installed skin, listed by name; the UI checks the active one and applies it on click.
-    case skin(name: String)
+    /// An installed skin: `name` is its file name (its identity), `title` what the menu shows. The UI checks the active one and applies it on click.
+    case skin(name: String, title: String)
 }
 
 public struct MenuSpec: Sendable {
@@ -97,7 +97,7 @@ public enum MenuModel {
             ]),
             .submenu(title: "Skins", entries:
                 [item("Default", .skinDefault, checkable: true)]
-                + skinNames.map { MenuEntry.skin(name: $0) }
+                + skinNames.map { MenuEntry.skin(name: $0, title: SkinFormat.displayName(ofFileName: $0, among: skinNames)) }
                 + [.separator, item("Show Skin Art", .skinShowArt, checkable: true),
                    .separator, item("Install Skin…", .skinInstall), item("Open Skins Folder", .skinOpenFolder)]),
         ]),

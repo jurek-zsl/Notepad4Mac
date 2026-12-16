@@ -63,11 +63,17 @@ private let allItems = MenuModel.menus.flatMap { flatten($0.entries) }
 
     @Test func skinNamesBecomeSkinEntriesInOrder() throws {
         let entries = try #require(skinsSubmenu(["A", "B"]))
-        let names = entries.compactMap { e -> String? in if case let .skin(name) = e { return name } else { return nil } }
+        let names = entries.compactMap { e -> String? in if case let .skin(name, _) = e { return name } else { return nil } }
         #expect(names == ["A", "B"])
         guard case let .item(_, firstAction, _, _) = entries[0], case .skin = entries[1], case .skin = entries[2], case .separator = entries[3]
         else { Issue.record("unexpected order: \(entries)"); return }
         #expect(firstAction == .skinDefault)
+    }
+
+    @Test func skinEntriesShowFriendlyTitlesButKeepFileNames() throws {
+        let entries = try #require(skinsSubmenu(["Amber.npsz", "Blueprint.npsz", "Blueprint.wsz"]))
+        let pairs = entries.compactMap { e -> [String]? in if case let .skin(name, title) = e { return [name, title] } else { return nil } }
+        #expect(pairs == [["Amber.npsz", "Amber"], ["Blueprint.npsz", "Blueprint.npsz"], ["Blueprint.wsz", "Blueprint.wsz"]])
     }
 
     @Test func defaultSkinItemIsCheckableAndSkinsFollowAppearance() throws {

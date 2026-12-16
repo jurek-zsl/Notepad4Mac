@@ -103,7 +103,7 @@ private final class DropdownContentView: ThemedView {
                 maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
                 if let s = shortcut { maxShortcut = max(maxShortcut, (s.displayText as NSString).size(withAttributes: attrs).width) }
             case let .submenu(title, _): maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width + 10)
-            case let .skin(name): maxTitle = max(maxTitle, (name as NSString).size(withAttributes: attrs).width)
+            case let .skin(_, title): maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
             case .separator: break
             }
         }
@@ -136,9 +136,9 @@ private final class DropdownContentView: ThemedView {
                     draw(text: s.displayText, at: NSPoint(x: r.width - Self.rightPad, y: r.minY), enabled: enabled, theme: t, alignRight: true, height: r.height)
                 }
                 if checkable && context.isChecked(action) { drawCheck(in: r, color: t.menuText.nsColor.withAlphaComponent(enabled ? 1 : 0.4)) }
-            case let .skin(name):
+            case let .skin(name, title):
                 if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
-                draw(text: name, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
+                draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
                 if context.isSkinSelected(name) { drawCheck(in: r, color: t.menuText.nsColor) }
             case let .submenu(title, _):
                 if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
@@ -206,7 +206,7 @@ private final class DropdownContentView: ThemedView {
         switch rows[s].entry {
         case let .item(_, action, _, _): if context.isEnabled(action) { context.activate(action) }
         case .submenu: openSelectedSubmenu()
-        case let .skin(name): context.selectSkin(name)
+        case let .skin(name, _): context.selectSkin(name)
         case .separator: break
         }
     }

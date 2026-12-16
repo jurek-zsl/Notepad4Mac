@@ -192,8 +192,8 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
             switch entry {
             case .separator:
                 menu.addItem(.separator())
-            case let .skin(name):
-                let item = NSMenuItem(title: name, action: #selector(skinMenuItemSelected(_:)), keyEquivalent: "")
+            case let .skin(name, title):
+                let item = NSMenuItem(title: title, action: #selector(skinMenuItemSelected(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = SkinMenuToken(name: name)
                 menu.addItem(item)
