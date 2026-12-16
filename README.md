@@ -7,7 +7,7 @@
 **A tiny, instant plain-text editor for macOS that looks like the Notepad you grew up with.**
 
 Hard-edged Windows-style frame, light and dark themes, and Winamp-style skins.
-Native AppKit, no dependencies, about half a megabyte.
+Native AppKit, no dependencies, about a megabyte for a universal (Apple Silicon and Intel) app.
 
 [![CI](https://github.com/jurek-zsl/Notepad4Mac/actions/workflows/ci.yml/badge.svg)](https://github.com/jurek-zsl/Notepad4Mac/actions/workflows/ci.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-lightgrey)
@@ -26,7 +26,7 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
 
 | | |
 |---|---|
-| **Small** | The executable is about 475 KB. The whole `.app`, with its icon and three skins, is about 544 KB on disk. |
+| **Small** | A universal `.app`, with its icon and six skins, is about 1.3 MB on disk; the download is smaller still. |
 | **Native** | Pure AppKit and Swift. No SwiftUI, no web view, no third-party packages. Only Apple frameworks. |
 | **Crisp** | The frame, menus, scroll bars and caption buttons are drawn by the app on whole pixels with anti-aliasing off, so edges stay hard like the original. Text keeps normal macOS rendering. |
 | **Private** | No network access, no telemetry, no accounts. |
@@ -38,29 +38,47 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
 - **Editing:** undo and redo, Find, Find Next, Replace, Go To line, Time/Date (F5), word wrap, font picker, zoom
   (10 to 500 %), and an optional status bar with line and column, zoom, line endings and encoding.
 - **Files that behave:** reads and writes UTF-8 (with or without BOM), UTF-16 LE/BE and Mac OS Roman, and keeps a
-  file's original encoding and line endings (LF or CRLF) when you save. Saves are atomic, follow symlinks and refuse
-  read-only files instead of replacing them. Tested with a 20 MB text file.
+  file's original encoding and line endings (LF or CRLF) when you save. **Save As** has Encoding and Line endings
+  menus to convert a file. Saves are atomic, follow symlinks and refuse read-only files instead of replacing them.
+  Tested with a 20 MB text file.
+- **Safe:** unsaved text is written to a private recovery folder every couple of seconds while you type. After a crash,
+  a force quit or a power cut, the app reopens with your text back, still unsaved. A normal quit or an explicit
+  *Don't Save* removes it.
+- **Print:** File > Print (`⌘P`) and Page Setup (`⇧⌘P`); long lines wrap to the page, with the file name, date and
+  page numbers in the header and footer.
+- **Quick to open files:** File > Open Recent, drag files onto the window, drop them on the Dock icon, or run
+  `notepad4mac file.txt` from a terminal (see [Command line](#command-line)).
 - **Light and dark:** follows macOS, or force either one from View > Appearance.
 - **Skins:** load real Winamp `.wsz` skins, or the app's own `.npsz` format, which adds pictures drawn for this app.
-  Three original skins are included. See [Skins](#skins).
+  Six original skins are included, and hovering one in the menu previews it. See [Skins](#skins).
 
 ## Install
 
-There are no prebuilt releases yet; build it from source (about a minute).
+**Download:** get `Notepad4Mac-<version>.dmg` from the [latest release](https://github.com/jurek-zsl/Notepad4Mac/releases/latest),
+open it and drag Notepad4Mac to Applications. The app is a universal binary (Apple Silicon and Intel), signed with a
+Developer ID certificate and notarized by Apple, so it opens without a Gatekeeper warning. It needs macOS 14 or later.
 
-**Requirements:** macOS 14 or later and a Swift 6 toolchain (Xcode 16 or newer, or the Command Line Tools). Built and
-tested on Apple Silicon with Xcode 27.2; Intel Macs should work but have not been tried.
+**Build from source** (about a minute). You need a Swift 6 toolchain (Xcode 16 or newer, or the Command Line Tools):
 
 ```bash
 git clone https://github.com/jurek-zsl/Notepad4Mac.git
 cd Notepad4Mac
-Scripts/build-app.sh
+Scripts/build-app.sh          # ARCHS=native for a build for this Mac only
 open build/Notepad4Mac.app
 ```
 
-`Scripts/build-app.sh` makes a release build, assembles `build/Notepad4Mac.app`, strips it and signs it ad hoc. Drag
-the app to `/Applications` if you want to keep it. A copy you build yourself opens without any Gatekeeper prompt. The
-app is not notarized, so a copy sent to another Mac needs right-click > Open the first time.
+`Scripts/build-app.sh` makes a universal release build, assembles `build/Notepad4Mac.app`, strips it and signs it ad
+hoc. A copy you build yourself opens without any Gatekeeper prompt; one sent to another Mac needs right-click > Open
+the first time. Intel support is built but has only been tested on Apple Silicon.
+
+### Command line
+
+The app carries a small launcher. Link it onto your `PATH` once:
+
+```bash
+ln -s /Applications/Notepad4Mac.app/Contents/Resources/notepad4mac /usr/local/bin/notepad4mac
+notepad4mac notes.txt todo.txt     # a file that does not exist yet is created empty
+```
 
 ## Keyboard shortcuts
 
@@ -70,15 +88,17 @@ app is not notarized, so a copy sent to another Mac needs right-click > Open the
 | Open | `⌘O` | Find Next | `⌘G` |
 | Save | `⌘S` | Replace | `⌥⌘F` |
 | Save As | `⇧⌘S` | Go To line | `⌘L` |
-| Close window | `⌘W` | Time/Date | `F5` |
-| Quit | `⌘Q` | Zoom in / out / reset | `⌘=` / `⌘-` / `⌘0` |
+| Print | `⌘P` | Time/Date | `F5` |
+| Page Setup | `⇧⌘P` | Zoom in / out / reset | `⌘=` / `⌘-` / `⌘0` |
+| Close window | `⌘W` | Quit | `⌘Q` |
 
 ## Skins
 
-<img src="docs/images/skins.png" alt="The three bundled skins: Phosphor, Amber and Blueprint">
+<img src="docs/images/skins.png" alt="The six bundled skins: Phosphor, Amber, Blueprint, Midnight, Paper and Sakura">
 
-Pick a skin from **View > Skins**. The three that ship with the app, *Phosphor*, *Amber* and *Blueprint*, are
-original work and are copied to `~/Library/Application Support/Notepad4Mac/Skins` the first time the app runs. Drop
+Pick a skin from **View > Skins**; resting the pointer on one previews it, and it is only kept when you click. The six that ship with the app, *Phosphor*, *Amber*, *Blueprint*, *Midnight*, *Paper* and *Sakura*, are
+original work and are copied to `~/Library/Application Support/Notepad4Mac/Skins` (each once, so a skin you delete
+stays deleted). Drop
 more files into that folder (**View > Skins > Open Skins Folder**) or use **Install Skin…**.
 
 - **`.npsz`** is the app's own format: a zip laid out like a Winamp skin, plus up to four pictures (one per corner of
@@ -100,15 +120,16 @@ Want to make one? [docs/making-skins.md](docs/making-skins.md) lists every file,
 swift test                # the unit tests, a few seconds
 swift build               # debug build
 Scripts/build-app.sh      # release .app bundle in build/
+Scripts/release.sh        # signed, notarized .dmg (needs a Developer ID certificate, see the script header)
 ```
 
 ```
 Sources/NotepadCore/    UI-free logic: text codec, find engine, file writer, menu model, theme,
-                        zip reader and the skin pipeline. Unit tested.
+                        zip reader, the skin pipeline and crash-recovery storage. Unit tested.
 Sources/Notepad4Mac/    AppKit app: windows, drawn controls, menus, skin rendering.
 Tests/NotepadCoreTests/ Swift Testing suites for the core.
-Resources/              App icon and the three bundled skins (.npsz).
-Scripts/                build-app.sh, plus make-icon.swift and make-skins.swift, which generate the icon and
+Resources/              App icon, the six bundled skins (.npsz) and the notepad4mac launcher.
+Scripts/                build-app.sh, release.sh, plus make-icon.swift and make-skins.swift, which generate the icon and
                         the original skins from code.
 docs/                   Skin-making guide and the design notes.
 ```

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0
+
+- **Prebuilt download:** a universal (Apple Silicon and Intel) `.dmg`, signed with a Developer ID certificate and
+  notarized by Apple. `Scripts/release.sh` builds it.
+- **Crash recovery:** unsaved text is saved to a private recovery folder while you type and comes back after a crash or
+  force quit.
+- **Save As** lets you choose the encoding (UTF-8, UTF-8 with BOM, UTF-16 LE/BE, Mac OS Roman) and the line endings.
+  If Mac OS Roman cannot represent the text, the file is saved as UTF-8 and the app says so.
+- **Print** (`⌘P`) and **Page Setup** (`⇧⌘P`), with wrapped lines and a header and footer. The page setup is remembered.
+- **File > Open Recent**, drag-and-drop of files onto the window, any file droppable on the Dock icon, and a
+  `notepad4mac` command-line launcher inside the app bundle.
+- **Skins:** three new original skins (Midnight, Paper, Sakura), and a live preview while the pointer rests on a skin
+  in the menu. Skins added in later versions are copied to existing installs once; skins you deleted stay deleted.
+
 ## 1.0.0
 
 First public version.

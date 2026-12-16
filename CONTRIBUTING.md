@@ -9,7 +9,8 @@ You need macOS 14 or later and a Swift 6 toolchain.
 
 ```bash
 swift test                # the whole suite
-Scripts/build-app.sh      # build/Notepad4Mac.app
+Scripts/build-app.sh      # build/Notepad4Mac.app (universal; ARCHS=native for this Mac only)
+Scripts/release.sh        # signed, notarized .dmg; maintainers only, needs a Developer ID certificate
 ```
 
 ## Guidelines

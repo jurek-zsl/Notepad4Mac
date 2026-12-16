@@ -70,6 +70,6 @@ skin fail to install with a message.
 
 ## Starting point
 
-`Resources/Skins/*.npsz` in this repository are three complete examples, made by `Scripts/make-skins.swift`.
+`Resources/Skins/*.npsz` in this repository are six complete examples, made by `Scripts/make-skins.swift`.
 Unzip one (`unzip Phosphor.npsz -d my-skin`), change the colours and pictures, and zip it back up with
 `cd my-skin && zip -r ../my-skin.npsz .`.
