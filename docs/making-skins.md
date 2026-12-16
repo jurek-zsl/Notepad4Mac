@@ -1,0 +1,75 @@
+# Making a Notepad4Mac skin (`.npsz`)
+
+A `.npsz` is a zip file, laid out like a Winamp `.wsz`, plus pictures that are drawn for this app. Rename a finished
+zip to `.npsz`, then **View > Skins > Install Skin…** (or drop it into **Open Skins Folder**).
+
+Every file name is matched without regard to case, and may sit inside a folder in the zip.
+
+## The files
+
+| File | Size | What it does |
+|---|---|---|
+| `notepad.txt` | text | Name, author, colours, picture strength (below) |
+| `pledit.txt` | text | Winamp's playlist colours; the page and text colours come from here (optional if `notepad.txt` is enough) |
+| `pledit.bmp` | 280 x 186 | Frame pieces for the window edges and scroll bar (the Winamp playlist sheet) |
+| `titlebar.bmp` | 344 x 87 | Title bar corners and tile, and the three caption buttons |
+| `npmenu.bmp` | tile, e.g. 8 x 20 | Repeated behind the menu strip |
+| `npstatus.bmp` | tile, e.g. 8 x 22 | Repeated behind the status bar |
+| `art-top-left.png` | up to 512 x 512 | Picture in the top left corner of the text area |
+| `art-top-right.png` | up to 512 x 512 | Top right corner |
+| `art-bottom-left.png` | up to 512 x 512 | Bottom left corner |
+| `art-bottom-right.png` | up to 512 x 512 | Bottom right corner |
+
+Pictures can be PNG (preferred, with transparency) or BMP. Every file is optional, but a skin needs at least one of
+the above. Anything missing falls back to the normal look.
+
+## `notepad.txt`
+
+```
+[Notepad]
+Name=Phosphor
+Author=Your name
+ArtStrength=55
+MenuBG=#0B140B
+MenuFG=#58FF58
+MenuHover=#1E3A1E
+StatusBG=#0B140B
+StatusFG=#58FF58
+Border=#2C5A2C
+```
+
+* Colours are `#RRGGBB`. Lines starting with `;` or `#` are comments.
+* `ArtStrength` is 0 to 100, how strongly the pictures show behind the text (default 100 in an `.npsz`).
+* Text that would be unreadable on its background (contrast under 3:1) is ignored, and the page colours are used.
+
+## `pledit.txt`
+
+`Normal` (text), `NormalBG` (page), `Current` (caret), `SelectedBG` (selection), as in Winamp. `mbBG` and `mbFG` set
+the menu strip if `notepad.txt` does not.
+
+## Pictures
+
+* Drawn exactly as you made them, one image pixel per point (so 2x on a Retina screen, hard-edged, never smoothed).
+  There is no filter and no dimming other than `ArtStrength`, so draw them to look right on your page colour.
+* They stay fixed in the corner while the text scrolls, and are painted *under* the text.
+* A picture is hidden when the window is too small for it (it needs its size plus 8 points on every side), and a
+  picture that would overlap one already shown is skipped.
+* Keep the left side calm: text starts there. Right-hand corners are the natural place for art.
+
+## Art on and off
+
+**View > Skins > Show Skin Art** switches the pictures on or off, remembered per skin. `.npsz` skins start with art
+on. A Winamp `.wsz` has no art files of its own; its player and equaliser pictures can be borrowed (cleaned of the
+skin's own buttons and labels), but that is off until the user turns it on.
+
+## Limits
+
+A skin file is read in memory and never unpacked to disk: at most 8 MB per file inside, 32 MB in all, 256 entries.
+Bitmaps may be up to 2048 x 2048 and pictures up to 512 x 512; anything bigger, or a damaged picture, makes the whole
+skin fail to install with a message.
+
+## Starting point
+
+`Resources/Skins/*.npsz` in this repository are three complete examples, made by `Scripts/make-skins.swift`.
+Unzip one (`unzip Phosphor.npsz -d my-skin`), change the colours and pictures, and zip it back up with
+`cd my-skin && zip -r ../my-skin.npsz .`.

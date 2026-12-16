@@ -4,7 +4,7 @@ import NotepadCore
 /// Developer-only environment hooks used by the build checks; inert unless the variables are set.
 ///   NOTEPAD_APPEARANCE=light|dark|system  force an appearance for this run (not saved)
 ///   NOTEPAD_SKIN=/skin.wsz                apply a skin file for this run (not saved)
-///   NOTEPAD_SKINART=0                     with NOTEPAD_SKIN, turn the skin's backdrop art off for this run
+///   NOTEPAD_SKINART=0|1                   with NOTEPAD_SKIN, turn the skin's pictures off or on for this run
 ///   NOTEPAD_FULLSCREEN=1                  enter full screen shortly after launch
 ///   NOTEPAD_LOAD=/file.txt  NOTEPAD_WRAP=1  NOTEPAD_STATUSBAR=1   preset the first tab and view options
 ///   NOTEPAD_MENUSNAP=<menu>:<png>         snapshot a dropdown; NOTEPAD_MENUSUB=1 steps into View > Skins
@@ -14,7 +14,7 @@ enum DebugHooks {
         if let path = ProcessInfo.processInfo.environment["NOTEPAD_SKIN"] {
             SkinStore.shared.persists = false
             try? SkinStore.shared.selectFile(at: URL(fileURLWithPath: path))
-            if ProcessInfo.processInfo.environment["NOTEPAD_SKINART"] == "0" { SkinStore.shared.showsArt = false }
+            if let art = ProcessInfo.processInfo.environment["NOTEPAD_SKINART"] { SkinStore.shared.showsArt = art == "1" }
         }
         guard let raw = ProcessInfo.processInfo.environment["NOTEPAD_APPEARANCE"],
               let preference = AppearancePreference(rawValue: raw) else { return }
@@ -63,7 +63,8 @@ enum DebugHooks {
         if env["NOTEPAD_WRAP"] != nil { controller.setWordWrap(true) }
         if env["NOTEPAD_STATUSBAR"] != nil { controller.setShowStatusBar(true) }
         guard let path = env["NOTEPAD_SNAPSHOT"] else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+        let snapshotDelay = env["NOTEPAD_ACTION"] == nil ? 0.8 : 1.6   // after NOTEPAD_ACTION has run (at 1.0 s)
+        DispatchQueue.main.asyncAfter(deadline: .now() + snapshotDelay) {
             controller.window?.contentView?.layoutSubtreeIfNeeded()
             if let view = controller.window?.contentView,
                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {

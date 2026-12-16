@@ -9,12 +9,12 @@ private let skinsFolder = URL(fileURLWithPath: #filePath)
 
 private func originalSkins() -> [URL] {
     ((try? FileManager.default.contentsOfDirectory(at: skinsFolder, includingPropertiesForKeys: nil)) ?? [])
-        .filter { $0.pathExtension == "wsz" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        .filter { $0.pathExtension == "npsz" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
 }
 
 @Suite struct OriginalSkinsTests {
     private func packages() throws -> [(String, SkinPackage)] {
-        try originalSkins().map { ($0.deletingPathExtension().lastPathComponent, try SkinPackage(archiveData: Data(contentsOf: $0))) }
+        try originalSkins().map { ($0.deletingPathExtension().lastPathComponent, try SkinPackage(archiveData: Data(contentsOf: $0), format: .npsz)) }
     }
 
     @Test func exactlyThreeOriginalSkinsShip() {
@@ -47,6 +47,21 @@ private func originalSkins() -> [URL] {
                 let image = CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
                 let size = try #require(BMPInfo.size(of: data))
                 #expect(image?.width == size.width && image?.height == size.height, "\(name) \(label)")
+            }
+        }
+    }
+
+    @Test func eachSkinIsNamedAndShipsTwoPicturesDrawnForTheApp() throws {
+        for (name, p) in try packages() {
+            #expect(p.name == name && p.author == "Notepad4Mac", "\(name) metadata")
+            #expect(Set(p.art.keys) == [.topRight, .bottomRight], "\(name) corners")
+            #expect(p.artStrength != nil, "\(name) strength")
+            for (corner, data) in p.art {
+                let size = try #require(ImageInfo.size(of: data), "\(name) \(corner)")
+                #expect(size.width <= SkinPackage.maxArtDimension && size.height <= SkinPackage.maxArtDimension)
+                #expect(size.width >= 48 && size.height >= 48, "\(name) \(corner) is a real picture")
+                let image = CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+                #expect(image?.width == size.width && image?.height == size.height, "\(name) \(corner) decodes")
             }
         }
     }

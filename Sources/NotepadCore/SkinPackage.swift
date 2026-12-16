@@ -4,17 +4,31 @@ public enum SkinError: Error, Equatable, Sendable {
     case notASkin, badBitmap, zip(ZipError)
 }
 
+/// Where a skin picture sits in the text area.
+public enum ArtCorner: String, CaseIterable, Sendable, Hashable {
+    case topLeft = "art-top-left", topRight = "art-top-right", bottomLeft = "art-bottom-left", bottomRight = "art-bottom-right"
+}
+
 /// The parts of a `.wsz` that Notepad4Mac uses, pulled out of the zip in memory. Names match case-insensitively on
 /// the last path component, the shallowest match wins, and anything else in the zip is ignored.
 public struct SkinPackage: Sendable {
     public static let maxBitmapDimension = 2048
+    /// Largest side of an `.npsz` picture; they are drawn pixel for pixel, so bigger ones would not fit a window anyway.
+    public static let maxArtDimension = 512
 
     public let pleditBMP, titlebarBMP, npMenuBMP, npStatusBMP: Data?
     /// Winamp's player and equaliser window pictures, used only as optional backdrop art.
     public let mainBMP, eqmainBMP: Data?
+    public let format: SkinFormat
+    /// `.npsz` only: the PNG or BMP pictures for the four corners of the text area, exactly as the author made them.
+    public let art: [ArtCorner: Data]
+    /// From `notepad.txt`: `Name=`, `Author=` and `ArtStrength=` (0 to 100; nil if absent or not a number).
+    public let name, author: String?
+    public let artStrength: Int?
     public let pleditIni, notepadIni: SkinIni?
 
-    public init(archiveData: Data) throws {
+    public init(archiveData: Data, format: SkinFormat = .wsz) throws {
+        self.format = format
         let zip: ZipArchive
         do { zip = try ZipArchive(data: archiveData) } catch let e as ZipError { throw SkinError.zip(e) }
 
@@ -51,7 +65,25 @@ public struct SkinPackage: Sendable {
         eqmainBMP = try bitmap("eqmain.bmp")
         pleditIni = try ini("pledit.txt")
         notepadIni = try ini("notepad.txt")
-        if pleditBMP == nil, titlebarBMP == nil, npMenuBMP == nil, npStatusBMP == nil, pleditIni == nil, notepadIni == nil {
+
+        var pictures: [ArtCorner: Data] = [:]
+        if format == .npsz {
+            for corner in ArtCorner.allCases {
+                for ext in ["png", "bmp"] {
+                    guard let data = try file(corner.rawValue + "." + ext) else { continue }
+                    guard let size = ImageInfo.size(of: data), size.width <= Self.maxArtDimension, size.height <= Self.maxArtDimension
+                    else { throw SkinError.badBitmap }
+                    pictures[corner] = data
+                    break   // PNG wins over BMP for the same corner
+                }
+            }
+        }
+        art = pictures
+        name = notepadIni?.value("Name").flatMap { $0.isEmpty ? nil : $0 }
+        author = notepadIni?.value("Author").flatMap { $0.isEmpty ? nil : $0 }
+        artStrength = notepadIni?.value("ArtStrength").flatMap { Int($0) }.map { min(max($0, 0), 100) }
+
+        if art.isEmpty, pleditBMP == nil, titlebarBMP == nil, npMenuBMP == nil, npStatusBMP == nil, pleditIni == nil, notepadIni == nil {
             throw SkinError.notASkin
         }
     }

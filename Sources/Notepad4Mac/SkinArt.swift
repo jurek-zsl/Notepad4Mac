@@ -21,9 +21,13 @@ final class SkinArt {
     let scrollHandle, scrollHandlePressed: Sprite?
     let minimize, minimizePressed, maximize, maximizePressed, close, closePressed: Sprite?
     let menuTile, statusTile: Sprite?
-    /// Player and equaliser window pictures, drawn faintly behind the text when "Show Skin Art" is on.
-    let mainArt, eqArt: Sprite?
-    var hasBackdrop: Bool { mainArt != nil || eqArt != nil }
+    /// Pictures for the corners of the text area, drawn behind the text when "Show Skin Art" is on. An `.npsz` skin supplies
+    /// its own (used as made); for a `.wsz` they are Winamp's player picture (top right) and equaliser picture (bottom
+    /// right) with the skin's own UI stripped out.
+    let corners: [ArtCorner: Sprite]
+    /// How strongly the pictures show, 0...1.
+    let strength: CGFloat
+    var hasBackdrop: Bool { !corners.isEmpty }
 
     init(package: SkinPackage) {
         let pledit = package.pleditBMP.flatMap(Self.decode)
@@ -53,8 +57,20 @@ final class SkinArt {
         maximizePressed = cut(titlebar, SkinLayout.shadePressed)
         close = cut(titlebar, SkinLayout.close)
         closePressed = cut(titlebar, SkinLayout.closePressed)
-        mainArt = Self.withoutSkinUI(cut(main, SkinLayout.mainArt))
-        eqArt = Self.withoutSkinUI(cut(eqmain, SkinLayout.eqArt))
+        var pictures: [ArtCorner: Sprite] = [:]
+        if package.format == .npsz {
+            for (corner, data) in package.art {
+                if let image = Self.decode(data), image.width <= SkinPackage.maxArtDimension, image.height <= SkinPackage.maxArtDimension {
+                    pictures[corner] = Sprite(image: image)
+                }
+            }
+            strength = CGFloat(package.artStrength ?? 100) / 100
+        } else {
+            if let player = Self.withoutSkinUI(cut(main, SkinLayout.mainArt)) { pictures[.topRight] = player }
+            if let equaliser = Self.withoutSkinUI(cut(eqmain, SkinLayout.eqArt)) { pictures[.bottomRight] = equaliser }
+            strength = CGFloat(package.artStrength ?? 60) / 100
+        }
+        corners = pictures
         menuTile = package.npMenuBMP.flatMap(Self.decode).map(Sprite.init)
         statusTile = package.npStatusBMP.flatMap(Self.decode).map(Sprite.init)
     }

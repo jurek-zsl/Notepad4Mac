@@ -42,10 +42,10 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     private func installSkin() {
         let panel = NSOpenPanel()
         panel.title = "Install Skin"
-        panel.message = "Choose a Winamp skin (.wsz)."
+        panel.message = "Choose a skin: a Winamp skin (.wsz) or a Notepad4Mac skin (.npsz)."
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = [UTType(filenameExtension: "wsz"), UTType.zip].compactMap { $0 }
+        panel.allowedContentTypes = [UTType(filenameExtension: "npsz"), UTType(filenameExtension: "wsz"), UTType.zip].compactMap { $0 }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let name = try SkinStore.shared.install(from: url)
@@ -57,8 +57,8 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         let alert = NSAlert()
         alert.messageText = "Not a usable skin"
         switch error {
-        case SkinError.notASkin: alert.informativeText = "The file has none of the skin files Notepad4Mac uses (pledit.bmp, titlebar.bmp, pledit.txt, notepad.txt)."
-        case SkinError.badBitmap: alert.informativeText = "A bitmap in the skin is damaged or larger than 2048 x 2048 pixels."
+        case SkinError.notASkin: alert.informativeText = "The file has none of the skin files Notepad4Mac uses (pledit.bmp, titlebar.bmp, pledit.txt, notepad.txt, art-*.png), or its name cannot be stored."
+        case SkinError.badBitmap: alert.informativeText = "A picture in the skin is damaged or too large (bitmaps up to 2048 x 2048 pixels, art-*.png up to 512 x 512)."
         case let SkinError.zip(e): alert.informativeText = "The file is not a valid skin archive (\(e))."
         default: alert.informativeText = error.localizedDescription
         }
