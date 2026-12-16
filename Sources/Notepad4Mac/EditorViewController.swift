@@ -5,7 +5,7 @@ import NotepadCore
 /// large-file performance), so text, undo history, scroll position and selection are per tab.
 final class EditorViewController: NSViewController, NSTextViewDelegate {
     let tabID: UUID
-    let scrollView = NSScrollView()
+    let scrollView = FlatScrollView()
     let textView: NSTextView
     var onTextChange: (() -> Void)?
     var onSelectionChange: (() -> Void)?

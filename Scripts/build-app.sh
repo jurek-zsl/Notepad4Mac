@@ -3,12 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f Resources/AppIcon.icns ] || swift Scripts/make-icon.swift
+ls Resources/Skins/*.wsz >/dev/null 2>&1 || swift Scripts/make-skins.swift   # the three original skins
 swift build -c release
 APP=build/Notepad4Mac.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/Notepad4Mac "$APP/Contents/MacOS/Notepad4Mac"
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"; fi
+# Bundled skins; the app copies them to ~/Library/Application Support/Notepad4Mac/Skins on first launch.
+if ls Resources/Skins/*.wsz >/dev/null 2>&1; then mkdir -p "$APP/Contents/Resources/Skins" && cp Resources/Skins/*.wsz "$APP/Contents/Resources/Skins/"; fi
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
