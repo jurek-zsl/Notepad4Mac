@@ -84,7 +84,7 @@ enum DebugHooks {
             }
         }
         if env["NOTEPAD_WRAP"] != nil { controller.setWordWrap(true) }
-        if env["NOTEPAD_STATUSBAR"] != nil { controller.setShowStatusBar(true) }
+        if env["NOTEPAD_STATUSBAR"] != nil { controller.setShowStatusBar(true, remember: false) }
         guard let path = env["NOTEPAD_SNAPSHOT"] else { return }
         let snapshotDelay = env["NOTEPAD_ACTION"] == nil ? 0.8 : 1.6   // after NOTEPAD_ACTION has run (at 1.0 s)
         DispatchQueue.main.asyncAfter(deadline: .now() + snapshotDelay) {

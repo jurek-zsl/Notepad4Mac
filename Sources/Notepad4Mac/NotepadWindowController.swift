@@ -23,7 +23,9 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     // Per-window view settings.
     private(set) var wordWrap = false
     private(set) var zoomPercent = 100
-    private(set) var showStatusBar = false
+    /// Shown unless the user turned it off; the choice is remembered for new windows and the next launch.
+    private static let statusBarKey = "showStatusBar"
+    private(set) var showStatusBar = UserDefaults.standard.object(forKey: NotepadWindowController.statusBarKey) as? Bool ?? true
     private(set) var editorFont: NSFont = NSFont(name: "Menlo", size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
 
     var statusBarVisible: Bool { showStatusBar && !wordWrap }
@@ -79,6 +81,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         ])
         statusBar.isHidden = true
         showEditor()
+        applyViewSettings()   // shows the status bar when it is on
         refreshTitle()
 
         if restoreFrame {
@@ -218,7 +221,12 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func setWordWrap(_ on: Bool) { wordWrap = on; applyViewSettings() }
-    func setShowStatusBar(_ on: Bool) { showStatusBar = on; applyViewSettings() }
+    /// `remember: false` is for the debug hooks, so test runs do not change the saved choice.
+    func setShowStatusBar(_ on: Bool, remember: Bool = true) {
+        showStatusBar = on
+        if remember { UserDefaults.standard.set(on, forKey: Self.statusBarKey) }
+        applyViewSettings()
+    }
     func setZoom(_ percent: Int) { zoomPercent = min(max(percent, 10), 500); applyViewSettings() }
     func setFont(_ font: NSFont) { editorFont = font; applyViewSettings() }
 
