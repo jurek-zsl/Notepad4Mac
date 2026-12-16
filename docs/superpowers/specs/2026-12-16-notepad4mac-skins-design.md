@@ -1,0 +1,94 @@
+# Notepad4Mac skins: design
+
+Status: awaiting approval. Self-read as the builder; two gaps fixed (zoom button sprite, one-time copy of bundled skins). Builds on `2026-12-16-notepad4mac-design.md`.
+
+## Intent
+
+The user wants Winamp-style skins for Notepad4Mac, and wants **real Winamp `.wsz` files to work**, with the result looking made for a text editor rather than a recoloured music player. The point is the same as the rest of the app: a small, fast, nostalgic notepad you can dress up.
+
+## Goals
+
+- Drop any classic Winamp 2.x `.wsz` into a skins folder (or install it from View > Skins) and Notepad4Mac is drawn with that skin's artwork and colours.
+- Ship 2-3 **original** skins (our own art, never Winamp's) in the same `.wsz` format, which also use optional Notepad-only extras so menu strip and status bar match fully.
+- Zero cost when unused: no skin selected means today's Light/Dark look, same launch time, same memory.
+- A bad skin never breaks the app or makes the text unreadable.
+
+## Non-goals
+
+- Winamp's player parts: `main.bmp`, `cbuttons.bmp`, `eqmain.bmp`, `text.bmp` bitmap font, `viscolor.txt`, `region.txt` shaped windows, `.cur` cursors, modern `.wal` skins.
+- Browsing or downloading skins; per-window skins; shipping any Winamp skin or Winamp branding.
+
+## Anti-goals
+
+- A skin that makes the editor unreadable (see contrast rule).
+- A skin loader that can be tricked by a hostile zip (traversal, zip bombs, huge images).
+- Any dependency or a noticeable launch/size regression.
+
+## Constraints
+
+- Native AppKit/Swift, no dependencies. `NotepadCore` stays UI-free and testable; zip and ini parsing live there. System frameworks only (`Compression` for inflate; ImageIO/AppKit in the app target for BMP decoding).
+- Existing crisp rendering stays: sprites are drawn without smoothing at whole points. One sprite pixel = one point (2 device pixels on Retina, i.e. authentic pixel-doubled look).
+- Existing Light/Dark/System appearance keeps working and stays the default.
+
+## How a `.wsz` maps onto Notepad
+
+A `.wsz` is a zip. Names are matched case-insensitively (a real skin here ships `plEdit.txt`). Files are read into memory only; nothing is extracted to disk.
+
+| Notepad part | Taken from the skin | Fallback |
+|---|---|---|
+| Window frame: title bar corners and tiled top | `pledit.bmp` top-left, top tile, top-right (active row; inactive row when the window is not key) | default flat title bar |
+| Window frame: left and right edges | `pledit.bmp` left and right side tiles, tiled vertically | default 1 px border |
+| Minimise / maximise / close buttons | `titlebar.bmp` 9x9 sprites (normal and pressed): minimise and close as in Winamp; maximise uses the window-shade button sprite (Winamp has no zoom button); hover shows the normal sprite | default caption glyphs |
+| Vertical scroll thumb and track | `pledit.bmp` scroll handle sprite on the right-edge tile (no arrows, as in Winamp) | default flat scroller |
+| Page, text, selection, caret | `pledit.txt`: `NormalBG`, `Normal`, `SelectedBG`, `Current` (caret) | default theme colours |
+| Menu strip and dropdowns | `pledit.txt` `mbBG` / `mbFG` if present, else derived from `NormalBG` / `Normal`; `notepad.txt` overrides | derived |
+| Status bar, menu strip backdrop | drawn by us in skin colours; optional `npmenu.bmp` / `npstatus.bmp` tiles | derived colours |
+
+Deliberately not used: the baked-in playlist title text ("PLAYLIST EDITOR"), and the bottom pieces of `pledit.bmp`, which have Winamp's buttons painted into them. The title bar shows our title (`*name - Notepad4Mac`) in the system font in the skin's `Normal` colour over the tiled top art. The skin's `Font=` is ignored; the user's chosen font stays.
+
+Notepad-only extras (all optional, all in the same zip, ignored by Winamp): `notepad.txt` (ini: `MenuBG`, `MenuFG`, `MenuHover`, `StatusBG`, `StatusFG`, `Border`) plus the two tiles above. This is how our own skins look fully matched while plain Winamp skins still get a sensible result.
+
+## Behaviour
+
+- **View > Skins** submenu (custom strip and real menu bar): `Default` (current Light/Dark/System), then each skin found, with a check on the active one; `Install Skin...` (file picker; copies the `.wsz` into the skins folder, then applies it); `Open Skins Folder`.
+- Skins folder: `~/Library/Application Support/Notepad4Mac/Skins/`. The bundled originals are copied there once (a flag in user defaults records it), so users can delete or replace them and they stay gone.
+- The choice is app-wide and persisted; applies live to all windows (same notification path as the theme change). If the chosen skin later fails to load, the app silently falls back to Default and shows one alert next time it is chosen.
+- When a skin is active, Appearance (Light/Dark) is greyed out.
+- Skinned metrics: title bar 20 pt (the art's height), side edges 12 pt left and 20 pt right, status bar unchanged at 22 pt.
+
+## Safety rules
+
+- Reader accepts only stored and deflate entries; reads only the whitelisted names above; ignores everything else.
+- Hard limits: 8 MB per entry, 32 MB total inflated, 256 entries, bitmap at most 2048x2048; exceeded means "not a usable skin".
+- Entry names are never used as file paths.
+- **Contrast rule:** if `Normal` against `NormalBG` is below 3:1, the skin's page/text colours are discarded (default page colours used), artwork still applies.
+- A sprite sheet smaller than the spec'd rectangles, a corrupt BMP, or a missing file means that part falls back; it is never a crash and never a half-drawn sprite.
+
+## Approaches considered
+
+1. **Colours only** from `pledit.txt`: works with every skin, tiny, but never uses the artwork, so it does not look like a Winamp skin.
+2. **Playlist-window mapping plus our own skins** (chosen by the user): real artwork where Winamp has a text-list equivalent, our drawing in the skin's colours elsewhere, optional Notepad extras for the originals.
+3. **Our own sprite format only**: perfect fit, but existing `.wsz` files would need hand conversion. Rejected by the user in favour of real `.wsz`.
+
+## Architecture (builder's call within these lines)
+
+- `NotepadCore` (tested): `ZipArchive` (central-directory reader, in-memory entries, limits), `SkinIni` (case-insensitive ini parse, `#RRGGBB`), `SkinPalette` (colours + fallback + contrast rule), `SkinLayout` (the sprite rectangle table, one place), `SkinPackage` (case-insensitive file lookup, validation result).
+- App target: `SkinStore` (folder, listing, install, persistence, notification), `SkinArt` (decoded sprites as `CGImage`s, nearest-neighbour draws through `Crisp`), then `Theme`-consumers (title bar, frame, scroller, caption buttons, menus, status bar) read an optional `SkinArt` next to the existing `Theme`.
+- `Scripts/make-skins.swift` generates the original skins (own art) into `Resources/Skins/`; `build-app.sh` runs it if missing, like the icon.
+
+## Decisions I made for the user to check
+
+- One sprite pixel = one point (authentic size), not 2x.
+- Skin choice is app-wide, not per window; Appearance is disabled while a skin is on.
+- Right-edge tile doubles as the scrollbar track; no scroll arrows in skinned mode.
+- Title shown in the system font, not Winamp's bitmap font (possible later).
+- Contrast guard threshold 3:1.
+- Three original skins; names and art are mine.
+
+## Review focus (inputs the spec does not name but real skins will hit)
+
+1. Skins whose `pledit.bmp` is 186 px tall (Zelda) vs 190 (spider5): rectangles used must exist in both.
+2. Mixed-case or nested file names; `plEdit.txt`; a skin zipped with a top folder.
+3. Skins with no `pledit.bmp`, no `pledit.txt`, or empty/garbled ini values.
+4. Hostile or corrupt zips: traversal names, huge entries, truncated central directory, unsupported compression.
+5. Low-contrast colour pairs (e.g. text equal to background).
