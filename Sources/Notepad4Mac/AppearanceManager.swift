@@ -25,11 +25,26 @@ final class AppearanceManager {
         didSet {
             if persistsPreference { UserDefaults.standard.set(preference.rawValue, forKey: Self.defaultsKey) }
             applyAppAppearance()
-            NotificationCenter.default.post(name: .themeDidChange, object: nil)
+            themeInputsChanged()
         }
     }
 
-    var theme: Theme { Theme.resolve(preference, systemIsDark: systemIsDark) }
+    private var cachedTheme: Theme?
+
+    /// The Light/Dark/System theme, or the active skin's theme (built on top of it, so low-contrast skins fall back to it).
+    var theme: Theme {
+        if let cachedTheme { return cachedTheme }
+        let base = Theme.resolve(preference, systemIsDark: systemIsDark)
+        let resolved = SkinStore.shared.theme(fallback: base) ?? base
+        cachedTheme = resolved
+        return resolved
+    }
+
+    /// Call after anything the theme depends on changed (preference, system appearance, active skin).
+    func themeInputsChanged() {
+        cachedTheme = nil
+        NotificationCenter.default.post(name: .themeDidChange, object: nil)
+    }
 
     private var systemIsDark: Bool {
         NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -41,7 +56,7 @@ final class AppearanceManager {
         applyAppAppearance()
         observation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             guard let self, self.preference == .system else { return }
-            NotificationCenter.default.post(name: .themeDidChange, object: nil)
+            self.themeInputsChanged()
         }
     }
 

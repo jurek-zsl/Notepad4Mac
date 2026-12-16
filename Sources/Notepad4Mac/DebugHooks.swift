@@ -3,11 +3,16 @@ import NotepadCore
 
 /// Developer-only environment hooks used by the build checks; inert unless the variables are set.
 ///   NOTEPAD_APPEARANCE=light|dark|system  force an appearance for this run (not saved)
+///   NOTEPAD_SKIN=/skin.wsz                apply a skin file for this run (not saved)
 ///   NOTEPAD_FULLSCREEN=1                  enter full screen shortly after launch
 ///   NOTEPAD_LOAD=/file.txt  NOTEPAD_WRAP=1  NOTEPAD_STATUSBAR=1   preset the first tab and view options
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
 enum DebugHooks {
     static func applyEnvironmentAppearance() {
+        if let path = ProcessInfo.processInfo.environment["NOTEPAD_SKIN"] {
+            SkinStore.shared.persists = false
+            try? SkinStore.shared.selectFile(at: URL(fileURLWithPath: path))
+        }
         guard let raw = ProcessInfo.processInfo.environment["NOTEPAD_APPEARANCE"],
               let preference = AppearancePreference(rawValue: raw) else { return }
         AppearanceManager.shared.persistsPreference = false

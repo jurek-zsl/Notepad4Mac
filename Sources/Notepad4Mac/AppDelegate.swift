@@ -5,6 +5,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugHooks.applyEnvironmentAppearance()
+        SkinStore.shared.seedBundledSkins()
+        SkinStore.shared.restoreSelection()
         NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
         if controllers.isEmpty { newWindow() }
         NSApp.activate(ignoringOtherApps: true)
