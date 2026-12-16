@@ -73,6 +73,7 @@ final class DocumentIO {
         }
         controller.tabs.update(tab.id) { $0.url = url; $0.isDirty = false; $0.format = encoded.format }
         controller.discardRecovery()
+        NSDocumentController.shared.noteNewRecentDocumentURL(url)
         controller.refreshTitle()
         return true
     }

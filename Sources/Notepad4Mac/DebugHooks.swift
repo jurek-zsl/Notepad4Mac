@@ -10,6 +10,7 @@ import NotepadCore
 ///   NOTEPAD_MENUSNAP=<menu>:<png>         snapshot a dropdown; NOTEPAD_MENUSUB=1 steps into View > Skins
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
 ///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
+///   NOTEPAD_PRINTPDF=/path.pdf            print the first window to a PDF without any panel, then quit
 ///   NOTEPAD_DUMP=/path.txt                write "<title> | <dirty> | <text>" to a file and exit without any save prompt
 ///   NOTEPAD_RECOVERYDIR=/dir  NOTEPAD_RECOVERYDELAY=0.5   keep crash-recovery snapshots elsewhere / write them sooner
 enum DebugHooks {
@@ -36,6 +37,13 @@ enum DebugHooks {
         if let typed = env["NOTEPAD_TYPE"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 controller.currentEditor?.textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
+        }
+        if let path = env["NOTEPAD_PRINTPDF"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                Printing.print(text: controller.editor.text, font: controller.editorFont, jobTitle: controller.doc.title, window: nil,
+                               pdf: URL(fileURLWithPath: path))
+                exit(0)
             }
         }
         if let path = env["NOTEPAD_DUMP"] {

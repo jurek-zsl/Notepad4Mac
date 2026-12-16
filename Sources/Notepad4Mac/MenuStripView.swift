@@ -109,11 +109,16 @@ final class MenuStripView: ThemedView {
             },
             isSkinSelected: { SkinStore.shared.selectedName == $0 },
             selectSkin: { [weak self] name in
-                self?.closeMenu()
+                self?.closeMenu(keepingSkinPreview: true)
                 DispatchQueue.main.async { ActionRouter.shared.selectSkin(name) }
+            },
+            previewSkin: { name in if let name { SkinStore.shared.preview(name: name) } else { SkinStore.shared.endPreview() } },
+            openRecent: { [weak self] path in
+                self?.closeMenu()
+                DispatchQueue.main.async { ActionRouter.shared.openRecent(path: path) }
             })
-        // Rebuilt on every open so View > Skins lists what is in the skins folder right now.
-        let entries = MenuModel.menus(skinNames: SkinStore.shared.installedNames)[i].entries
+        // Rebuilt on every open so View > Skins and File > Open Recent list what exists right now.
+        let entries = MenuModel.menus(skinNames: SkinStore.shared.installedNames, recentPaths: ActionRouter.recentPaths)[i].entries
         let p = DropdownPanel(entries: entries, context: context)
         let cell = window.convertToScreen(convert(cellRect(i), to: nil))
         p.show(topLeft: NSPoint(x: cell.minX, y: cell.minY))
@@ -123,7 +128,8 @@ final class MenuStripView: ThemedView {
         needsDisplay = true
     }
 
-    func closeMenu() {
+    func closeMenu(keepingSkinPreview: Bool = false) {
+        if !keepingSkinPreview { SkinStore.shared.endPreview() }   // leaving the menu without a click undoes a hover preview
         panel?.closeAll()
         panel = nil
         openIndex = nil

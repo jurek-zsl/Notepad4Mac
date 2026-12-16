@@ -1,4 +1,4 @@
-// Generates the three original skins into Resources/Skins/*.npsz (original pixel art, no Winamp artwork).
+// Generates the six original skins into Resources/Skins/*.npsz (original pixel art, no Winamp artwork).
 // Usage: swift Scripts/make-skins.swift
 //
 // Each skin is a Notepad4Mac skin (.npsz, a zip laid out like a Winamp skin): pledit.bmp (280x186) and titlebar.bmp (344x87) laid out like the published skin
@@ -75,6 +75,15 @@ let palettes: [Palette] = [
     Palette(name: "Blueprint", bg: Color(0x0B3D91), fg: Color(0xFFFFFF), selection: Color(0x1E62C8), current: Color(0x9BE7FF),
             menuBG: Color(0x082C6B), menuFG: Color(0xFFFFFF), hover: Color(0x1553B5), statusBG: Color(0x082C6B), statusFG: Color(0xFFFFFF),
             border: Color(0x5C97E8), frame: Color(0x1553B5), light: Color(0x5C97E8), dark: Color(0x061E4C), accent: Color(0x9BE7FF)),
+    Palette(name: "Midnight", bg: Color(0x0F1226), fg: Color(0xC9D1FF), selection: Color(0x2F3A7A), current: Color(0xFFE9A8),
+            menuBG: Color(0x171B38), menuFG: Color(0xC9D1FF), hover: Color(0x2A3166), statusBG: Color(0x171B38), statusFG: Color(0xB4BEF5),
+            border: Color(0x4A5496), frame: Color(0x232A5A), light: Color(0x4A5496), dark: Color(0x090B1A), accent: Color(0xFFE9A8)),
+    Palette(name: "Paper", bg: Color(0xFBF6E9), fg: Color(0x2B2A27), selection: Color(0x3A6EA5), current: Color(0xB4531A),
+            menuBG: Color(0xEFE6CF), menuFG: Color(0x2B2A27), hover: Color(0xDCCFAE), statusBG: Color(0xEFE6CF), statusFG: Color(0x4A4638),
+            border: Color(0xB9A97F), frame: Color(0xE2D6B6), light: Color(0xFFFBEF), dark: Color(0x8F7F52), accent: Color(0xB4531A), artStrength: 65),
+    Palette(name: "Sakura", bg: Color(0xFFF1F5), fg: Color(0x4A1F3A), selection: Color(0x9C3D6E), current: Color(0xC2185B),
+            menuBG: Color(0xF8D7E3), menuFG: Color(0x4A1F3A), hover: Color(0xF0B9CF), statusBG: Color(0xF8D7E3), statusFG: Color(0x6B2D52),
+            border: Color(0xD58AAA), frame: Color(0xF2C4D6), light: Color(0xFFF7FA), dark: Color(0xA85A7C), accent: Color(0xC2185B), artStrength: 65),
 ]
 
 // MARK: pledit.bmp (280 x 186). Rectangles match SkinLayout.
@@ -210,6 +219,9 @@ func makeArt(_ p: Palette) -> (topRight: Art, bottomRight: Art) {
     switch p.name {
     case "Phosphor": return (crt(p), floppy(p))
     case "Amber": return (mug(p), books(p))
+    case "Midnight": return (moon(p), constellation(p))
+    case "Paper": return (notebook(p), eraserAndClip(p))
+    case "Sakura": return (blossomBranch(p), petals(p))
     default: return (compass(p), setSquare(p))
     }
 }
@@ -295,6 +307,93 @@ func setSquare(_ p: Palette) -> Art {
     for x in stride(from: 8, through: 64, by: 4) { a.line(x, 60, x, (x - 8) % 16 == 0 ? 55 : 57, cyan) }                           // ruler ticks
     a.ring(4, 60, 18, cyan, from: -1.5708, to: 0)                                                                                  // protractor arc
     a.line(52, 4, 52, 56, mid, dash: 3); a.line(49, 4, 55, 4, cyan)                                                                // dimension line
+    return a
+}
+
+func moon(_ p: Palette) -> Art {
+    var a = Art(88, 72)
+    let glow = p.current, star = p.fg
+    for y in 0..<72 { for x in 0..<88 {
+        let inMoon = (x - 34) * (x - 34) + (y - 38) * (y - 38) <= 26 * 26
+        let inBite = (x - 46) * (x - 46) + (y - 32) * (y - 32) <= 22 * 22
+        if inMoon && !inBite { a.dot(x, y, glow.mixed(p.bg, Double(x + y) / 400)) }
+    } }
+    func sparkle(_ x: Int, _ y: Int, _ r: Int) {
+        a.dot(x, y, star)
+        for d in 1...r { for (dx, dy) in [(d, 0), (-d, 0), (0, d), (0, -d)] { a.dot(x + dx, y + dy, star.mixed(p.bg, Double(d) / Double(r + 1))) } }
+    }
+    sparkle(70, 14, 5); sparkle(80, 38, 3); sparkle(60, 52, 2); sparkle(74, 64, 3); sparkle(54, 6, 2)
+    return a
+}
+
+func constellation(_ p: Palette) -> Art {
+    var a = Art(72, 56)
+    let star = p.fg, mid = p.border
+    let points = [(6, 44), (18, 34), (30, 37), (42, 28), (50, 12), (64, 18), (58, 36)]
+    for (i, q) in points.enumerated() where i + 1 < points.count { a.line(q.0, q.1, points[i + 1].0, points[i + 1].1, mid, dash: 2) }
+    a.line(58, 36, 42, 28, mid, dash: 2)
+    for (x, y) in points {
+        a.dot(x, y, p.current)
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { a.dot(x + dx, y + dy, star) }
+    }
+    for i in 0..<14 { a.dot(66 - i, 2 + i / 2, star.mixed(p.bg, Double(i) / 14)) }   // shooting star
+    a.dot(67, 2, p.current)
+    return a
+}
+
+func notebook(_ p: Palette) -> Art {
+    var a = Art(84, 72)
+    let sheet = Color(0xFFFFFF).mixed(p.bg, 0.25), edge = p.border, ruled = Color(0x9CB4D8), margin = Color(0xD9776B)
+    a.rect(14, 4, 60, 64, sheet); a.rect(14, 4, 60, 64, edge, filled: false)
+    for y in stride(from: 16, to: 64, by: 6) { a.line(18, y, 70, y, ruled) }
+    a.line(26, 5, 26, 66, margin)
+    for y in stride(from: 10, to: 64, by: 9) { a.disc(14, y, 3, p.dark); a.disc(14, y, 1, sheet) }                      // spiral holes
+    let ink = p.fg.mixed(p.bg, 0.3)
+    a.line(31, 14, 50, 14, ink); a.line(31, 20, 44, 20, ink); a.line(31, 26, 58, 26, ink)                                // handwriting
+    // a pencil lying across the lower right
+    let wood = Color(0xE8B93A), tip = Color(0xF2D8A0), lead = Color(0x444444), rubber = Color(0xE58A8A)
+    for d in 0..<3 { a.line(48 + d, 70, 78 + d, 40, wood) }
+    for d in 0..<3 { a.line(46 + d, 72, 49 + d, 69, tip) }
+    a.dot(46, 72, lead); a.dot(47, 71, lead)
+    for d in 0..<3 { a.line(78 + d, 40, 82 + d, 36, rubber) }
+    return a
+}
+
+func eraserAndClip(_ p: Palette) -> Art {
+    var a = Art(68, 48)
+    let edge = p.dark, blue = Color(0x5B7DB1), pink = Color(0xE58A8A), steel = p.border.mixed(p.dark, 0.3)
+    a.rect(4, 26, 34, 16, blue); a.rect(24, 26, 14, 16, pink); a.rect(4, 26, 34, 16, edge, filled: false); a.line(24, 26, 24, 41, edge)
+    // paperclip: three nested loops
+    func path(_ pts: [(Int, Int)]) { for (i, q) in pts.enumerated() where i + 1 < pts.count { a.line(q.0, q.1, pts[i + 1].0, pts[i + 1].1, steel) } }
+    path([(46, 40), (46, 8), (54, 2), (62, 8), (62, 36), (54, 42), (50, 36), (50, 14)])
+    path([(47, 40), (47, 8), (54, 3), (61, 8), (61, 36), (54, 41)])
+    return a
+}
+
+func blossomBranch(_ p: Palette) -> Art {
+    var a = Art(96, 72)
+    let bark = Color(0x6B3A2A), petal = Color(0xF7A1C0), light = Color(0xFFD3E2), rim = Color(0xD5648F), heart = Color(0xE8B93A)
+    for d in 0..<2 { a.line(95, 4 + d, 46, 30 + d, bark); a.line(46, 30 + d, 24, 40 + d, bark) }
+    a.line(72, 16, 66, 6, bark); a.line(56, 25, 50, 12, bark); a.line(40, 34, 44, 50, bark)
+    func flower(_ cx: Int, _ cy: Int, _ r: Int) {
+        for k in 0..<5 {
+            let angle = Double(k) * 2 * .pi / 5 - .pi / 2
+            let px = cx + Int((Double(r) * cos(angle)).rounded()), py = cy + Int((Double(r) * sin(angle)).rounded())
+            a.disc(px, py, max(2, r * 2 / 3), rim); a.disc(px, py, max(1, r * 2 / 3 - 1), k % 2 == 0 ? petal : light)
+        }
+        a.disc(cx, cy, 2, heart)
+    }
+    flower(66, 5, 4); flower(50, 12, 5); flower(26, 40, 6); flower(44, 52, 5); flower(80, 22, 4); flower(60, 30, 3)
+    return a
+}
+
+func petals(_ p: Palette) -> Art {
+    var a = Art(72, 56)
+    let petal = Color(0xF7A1C0), light = Color(0xFFD3E2), rim = Color(0xD5648F)
+    for (x, y, tilt) in [(12, 40, 0), (30, 22, 1), (50, 44, 1), (58, 12, 0), (20, 10, 1), (40, 6, 0), (64, 30, 1)] {
+        for (dx, dy) in [(0, 0), (1, tilt == 0 ? 1 : -1), (2, tilt == 0 ? 2 : -2)] { a.disc(x + dx, y + dy, 3, rim) }
+        for (dx, dy) in [(0, 0), (1, tilt == 0 ? 1 : -1), (2, tilt == 0 ? 2 : -2)] { a.disc(x + dx, y + dy, 2, (x + y) % 2 == 0 ? petal : light) }
+    }
     return a
 }
 

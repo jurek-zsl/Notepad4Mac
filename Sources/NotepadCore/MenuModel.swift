@@ -1,5 +1,5 @@
 public enum AppAction: String, CaseIterable, Sendable {
-    case newWindow, open, save, saveAs, closeWindow, exit
+    case newWindow, open, clearRecent, save, saveAs, pageSetup, print, closeWindow, exit
     case undo, redo, cut, copy, paste, delete, find, findNext, replace, goTo, selectAll, timeDate
     case wordWrap, font
     case zoomIn, zoomOut, zoomReset, statusBar
@@ -31,6 +31,8 @@ public enum MenuEntry: Sendable {
     case submenu(title: String, entries: [MenuEntry])
     /// An installed skin: `name` is its file name (its identity), `title` what the menu shows. The UI checks the active one and applies it on click.
     case skin(name: String, title: String)
+    /// A recently opened file: `path` is what to open, `title` what the menu shows.
+    case recent(path: String, title: String)
 }
 
 public struct MenuSpec: Sendable {
@@ -46,17 +48,24 @@ public enum MenuModel {
         Shortcut(key: key, command: true, option: option, shift: shift)
     }
 
-    /// The menus without any installed skins listed (used by tests and as the static default).
+    /// The menus without any installed skins or recent files listed (used by tests and as the static default).
     public static let menus: [MenuSpec] = menus(skinNames: [])
 
-    /// The menus with one entry per installed skin in View > Skins.
-    public static func menus(skinNames: [String]) -> [MenuSpec] { [
+    /// The menus with one entry per installed skin in View > Skins and per recent file in File > Open Recent (newest first).
+    public static func menus(skinNames: [String], recentPaths: [String] = []) -> [MenuSpec] { [
         MenuSpec(title: "File", entries: [
             item("New", .newWindow, cmd("n")),
             .separator,
             item("Open…", .open, cmd("o")),
+            .submenu(title: "Open Recent", entries:
+                zip(recentPaths, RecentFiles.titles(for: recentPaths)).map { MenuEntry.recent(path: $0, title: $1) }
+                + (recentPaths.isEmpty ? [] : [.separator])
+                + [item("Clear Menu", .clearRecent)]),
             item("Save", .save, cmd("s")),
             item("Save As…", .saveAs, cmd("s", shift: true)),
+            .separator,
+            item("Page Setup…", .pageSetup, cmd("p", shift: true)),
+            item("Print…", .print, cmd("p")),
             .separator,
             item("Close", .closeWindow, cmd("w")),
             .separator,

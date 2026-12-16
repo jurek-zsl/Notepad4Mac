@@ -7,6 +7,9 @@ struct MenuContext {
     let activate: (AppAction) -> Void
     let isSkinSelected: (String) -> Bool
     let selectSkin: (String) -> Void
+    /// Hovering a skin row previews it; nil ends the preview.
+    let previewSkin: (String?) -> Void
+    let openRecent: (String) -> Void
 }
 
 /// A Windows-style dropdown: borderless, non-activating (the editor keeps keyboard focus), themed.
@@ -103,7 +106,7 @@ private final class DropdownContentView: ThemedView {
                 maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
                 if let s = shortcut { maxShortcut = max(maxShortcut, (s.displayText as NSString).size(withAttributes: attrs).width) }
             case let .submenu(title, _): maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width + 10)
-            case let .skin(_, title): maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
+            case let .skin(_, title), let .recent(_, title): maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
             case .separator: break
             }
         }
@@ -140,6 +143,9 @@ private final class DropdownContentView: ThemedView {
                 if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
                 draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
                 if context.isSkinSelected(name) { drawCheck(in: r, color: t.menuText.nsColor) }
+            case let .recent(_, title):
+                if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
+                draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
             case let .submenu(title, _):
                 if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
                 draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
@@ -169,7 +175,7 @@ private final class DropdownContentView: ThemedView {
         switch rows[i].entry {
         case .separator: return false
         case let .item(_, action, _, _): return context.isEnabled(action)
-        case .submenu, .skin: return true
+        case .submenu, .skin, .recent: return true
         }
     }
 
@@ -185,6 +191,7 @@ private final class DropdownContentView: ThemedView {
     private func select(_ i: Int?) {
         guard i != selected else { return }
         selected = i
+        if let i, case let .skin(name, _) = rows[i].entry { context.previewSkin(name) } else { context.previewSkin(nil) }
         panel?.closeChild()
         if let i, case let .submenu(_, entries) = rows[i].entry { panel?.openSubmenu(entries, besideRowAt: rows[i].rect) }
         needsDisplay = true
@@ -207,6 +214,7 @@ private final class DropdownContentView: ThemedView {
         case let .item(_, action, _, _): if context.isEnabled(action) { context.activate(action) }
         case .submenu: openSelectedSubmenu()
         case let .skin(name, _): context.selectSkin(name)
+        case let .recent(path, _): context.openRecent(path)
         case .separator: break
         }
     }

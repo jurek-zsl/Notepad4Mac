@@ -7,7 +7,7 @@ private func flatten(_ entries: [MenuEntry]) -> [Flat] {
     entries.flatMap { entry -> [Flat] in
         switch entry {
         case let .item(title, action, shortcut, checkable): return [Flat(title: title, action: action, shortcut: shortcut, checkable: checkable)]
-        case .separator, .skin: return []
+        case .separator, .skin, .recent: return []
         case let .submenu(_, sub): return flatten(sub)
         }
     }
@@ -93,6 +93,47 @@ private let allItems = MenuModel.menus.flatMap { flatten($0.entries) }
         guard case .separator = entries[index - 1] else { Issue.record("expected a separator before Show Skin Art"); return }
         guard case let .item(_, next, _, _) = entries[index + 2] else { Issue.record("expected Install Skin after a separator"); return }
         #expect(next == .skinInstall)
+    }
+
+    private func fileMenu(recent: [String] = []) -> [MenuEntry] {
+        MenuModel.menus(skinNames: [], recentPaths: recent).first { $0.title == "File" }?.entries ?? []
+    }
+
+    @Test func fileMenuHasPageSetupAndPrintBetweenSaveAsAndClose() throws {
+        let setup = try #require(allItems.first { $0.action == .pageSetup })
+        let print = try #require(allItems.first { $0.action == .print })
+        #expect(setup.title == "Page Setup…" && setup.shortcut == Shortcut(key: "p", command: true, shift: true))
+        #expect(print.title == "Print…" && print.shortcut == Shortcut(key: "p", command: true))
+        let actions = fileMenu().compactMap { e -> AppAction? in if case let .item(_, a, _, _) = e { return a } else { return nil } }
+        let saveAs = try #require(actions.firstIndex(of: .saveAs)), close = try #require(actions.firstIndex(of: .closeWindow))
+        #expect(saveAs < actions.firstIndex(of: .pageSetup)! && actions.firstIndex(of: .print)! < close)
+    }
+
+    private func openRecentEntries(_ recent: [String]) -> [MenuEntry]? {
+        for entry in fileMenu(recent: recent) {
+            if case let .submenu(title, entries) = entry, title == "Open Recent" { return entries }
+        }
+        return nil
+    }
+
+    @Test func openRecentListsRecentFilesNewestFirstThenClearMenu() throws {
+        let entries = try #require(openRecentEntries(["/a/new.txt", "/b/old.txt"]))
+        guard case let .recent(p0, t0) = entries[0], case let .recent(p1, t1) = entries[1], case .separator = entries[2],
+              case let .item(_, action, _, _) = entries[3] else { Issue.record("unexpected entries: \(entries)"); return }
+        #expect([p0, t0, p1, t1] == ["/a/new.txt", "new.txt", "/b/old.txt", "old.txt"])
+        #expect(action == .clearRecent)
+    }
+
+    @Test func openRecentWithNothingRecentHasOnlyClearMenu() throws {
+        let entries = try #require(openRecentEntries([]))
+        #expect(entries.count == 1)
+        guard case let .item(_, action, _, _) = entries[0] else { Issue.record("expected Clear Menu"); return }
+        #expect(action == .clearRecent)
+    }
+
+    @Test func sameNamedRecentFilesAreToldApartByTheirFolder() {
+        #expect(RecentFiles.titles(for: ["/x/notes.txt", "/y/notes.txt", "/x/todo.txt"]) == ["notes.txt — x", "notes.txt — y", "todo.txt"])
+        #expect(RecentFiles.titles(for: []) == [])
     }
 
     @Test func staticMenusMatchTheEmptySkinList() {

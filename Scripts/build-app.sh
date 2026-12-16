@@ -4,13 +4,22 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f Resources/AppIcon.icns ] || swift Scripts/make-icon.swift
 ls Resources/Skins/*.npsz >/dev/null 2>&1 || swift Scripts/make-skins.swift   # the three original skins
-swift build -c release
+VERSION="$(tr -d '[:space:]' < VERSION)"
+# A universal binary (Apple Silicon + Intel) unless ARCHS=native.
+if [ "${ARCHS:-universal}" = "native" ]; then
+  ARCH_FLAGS=()
+else
+  ARCH_FLAGS=(--arch arm64 --arch x86_64)
+fi
+swift build -c release "${ARCH_FLAGS[@]}"
+BIN="$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)/Notepad4Mac"
 APP=build/Notepad4Mac.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/Notepad4Mac "$APP/Contents/MacOS/Notepad4Mac"
+cp "$BIN" "$APP/Contents/MacOS/Notepad4Mac"
 strip -x "$APP/Contents/MacOS/Notepad4Mac" 2>/dev/null   # drop local symbols (~40% smaller); signed below
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"; fi
+cp Resources/notepad4mac "$APP/Contents/Resources/notepad4mac"   # command-line launcher, see the README
 # Bundled skins; the app copies them to ~/Library/Application Support/Notepad4Mac/Skins on first launch.
 if ls Resources/Skins/*.npsz >/dev/null 2>&1; then mkdir -p "$APP/Contents/Resources/Skins" && cp Resources/Skins/*.npsz "$APP/Contents/Resources/Skins/"; fi
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -24,8 +33,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Notepad4Mac</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -36,6 +45,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSItemContentTypes</key>
       <array><string>public.plain-text</string><string>public.text</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Any File</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array><string>public.data</string></array>
     </dict>
   </array>
 </dict>

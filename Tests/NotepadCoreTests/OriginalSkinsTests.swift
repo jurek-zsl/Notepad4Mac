@@ -17,8 +17,8 @@ private func originalSkins() -> [URL] {
         try originalSkins().map { ($0.deletingPathExtension().lastPathComponent, try SkinPackage(archiveData: Data(contentsOf: $0), format: .npsz)) }
     }
 
-    @Test func exactlyThreeOriginalSkinsShip() {
-        #expect(originalSkins().map { $0.deletingPathExtension().lastPathComponent } == ["Amber", "Blueprint", "Phosphor"])
+    @Test func exactlySixOriginalSkinsShip() {
+        #expect(originalSkins().map { $0.deletingPathExtension().lastPathComponent } == ["Amber", "Blueprint", "Midnight", "Paper", "Phosphor", "Sakura"])
     }
 
     @Test func eachSkinHasEveryFileAndTheStandardSheetSizes() throws {
@@ -78,6 +78,6 @@ private func originalSkins() -> [URL] {
 
     @Test func eachSkinHasItsOwnLook() throws {
         let pages = try packages().map { $0.1.theme(fallback: .light).page }
-        #expect(Set(pages.map { "\($0)" }).count == 3)
+        #expect(Set(pages.map { "\($0)" }).count == 6)
     }
 }

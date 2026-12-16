@@ -5,7 +5,8 @@ import NotepadCore
 final class SkinStore {
     static let shared = SkinStore()
     private static let selectionKey = "skin"
-    private static let seededKey = "skinsSeededV2"   // V2: the bundled skins are .npsz
+    private static let seededKey = "skinsSeededV2"   // version 1.0's one-time flag; read only to migrate
+    private static let seededNamesKey = "skinsSeededNames"
     private static let artChoicesKey = "skinArtChoices"
     /// Largest `.wsz` file read from disk (the zip reader separately limits what it inflates).
     private static let maxFileBytes = 64 * 1024 * 1024
@@ -36,6 +37,42 @@ final class SkinStore {
     private(set) var package: SkinPackage?
     private(set) var art: SkinArt?
     var isActive: Bool { package != nil }
+
+    // MARK: previewing
+
+    /// What was in effect before a hover preview started; nil when nothing is being previewed.
+    private var beforePreview: (package: SkinPackage?, art: SkinArt?, name: String?)?
+    private var previewCache: [String: (SkinPackage, SkinArt)] = [:]
+    private static let maxPreviewFileBytes = 8 * 1024 * 1024
+
+    /// Shows a skin without choosing it: nothing is saved, and `endPreview` brings the real look back. Used while the pointer
+    /// rests on a skin in the Skins menu. A skin that cannot be loaded (or is large) is simply not previewed.
+    func preview(name: String) {
+        guard !name.isEmpty, !name.contains("/"), !name.contains(":"), let format = SkinFormat.format(ofFileName: name) else { return }
+        if beforePreview == nil, name == selectedName { return }          // already showing it
+        if beforePreview != nil, name == beforePreview?.name { endPreview(); return }
+        let loaded: (SkinPackage, SkinArt)
+        if let cached = previewCache[name] {
+            loaded = cached
+        } else {
+            let url = Self.folderURL.appendingPathComponent(name)
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? Int.max
+            guard size <= Self.maxPreviewFileBytes, let package = try? Self.load(url, format: format) else { return }
+            if previewCache.count >= 8 { previewCache.removeAll() }
+            loaded = (package, SkinArt(package: package))
+            previewCache[name] = loaded
+        }
+        if beforePreview == nil { beforePreview = (package, art, selectedName) }
+        package = loaded.0; art = loaded.1; selectedName = name
+        AppearanceManager.shared.themeInputsChanged()
+    }
+
+    func endPreview() {
+        guard let before = beforePreview else { return }
+        beforePreview = nil
+        package = before.package; art = before.art; selectedName = before.name
+        AppearanceManager.shared.themeInputsChanged()
+    }
 
     static var folderURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -69,6 +106,7 @@ final class SkinStore {
     }
 
     func deselect() {
+        beforePreview = nil
         package = nil; art = nil; selectedName = nil
         if persists { UserDefaults.standard.removeObject(forKey: Self.selectionKey) }
         AppearanceManager.shared.themeInputsChanged()
@@ -81,6 +119,7 @@ final class SkinStore {
     }
 
     private func apply(_ loaded: SkinPackage, name: String?) {
+        beforePreview = nil   // choosing a skin replaces any preview
         package = loaded
         art = SkinArt(package: loaded)
         selectedName = name
@@ -116,22 +155,25 @@ final class SkinStore {
         let fm = FileManager.default
         try fm.createDirectory(at: Self.folderURL, withIntermediateDirectories: true)
         try Data(contentsOf: url).write(to: Self.folderURL.appendingPathComponent(fileName), options: .atomic)
+        previewCache[fileName] = nil
         return fileName
     }
 
-    /// Copies the skins shipped inside the app into the skins folder, once. Does nothing (and does not use up the
-    /// one-time flag) if this build ships no skins.
+    /// Copies the skins shipped inside the app into the skins folder, each one once (see `SkinSeeding`). Does nothing
+    /// if this build ships no skins.
     func seedBundledSkins() {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: Self.seededKey),
-              let bundled = Bundle.main.resourceURL?.appendingPathComponent("Skins", isDirectory: true),
-              let files = try? FileManager.default.contentsOfDirectory(at: bundled, includingPropertiesForKeys: nil) else { return }
+        guard let bundled = Bundle.main.resourceURL?.appendingPathComponent("Skins", isDirectory: true),
+              let found = try? FileManager.default.contentsOfDirectory(at: bundled, includingPropertiesForKeys: nil) else { return }
+        let files = found.filter { SkinFormat(fileExtension: $0.pathExtension) != nil }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var seeded = Set(defaults.stringArray(forKey: Self.seededNamesKey) ?? [])
+        if seeded.isEmpty, defaults.bool(forKey: Self.seededKey) { seeded = Set(SkinSeeding.originalNames) }   // version 1.0 seeded these three
+        let plan = SkinSeeding.plan(bundled: files.map { $0.lastPathComponent }, alreadySeeded: seeded, existing: installedNames)
         let fm = FileManager.default
         try? fm.createDirectory(at: Self.folderURL, withIntermediateDirectories: true)
-        for file in files where SkinFormat(fileExtension: file.pathExtension) != nil {
-            let destination = Self.folderURL.appendingPathComponent(file.lastPathComponent)
-            if !fm.fileExists(atPath: destination.path) { try? fm.copyItem(at: file, to: destination) }
+        for file in files where plan.copy.contains(file.lastPathComponent) {
+            try? fm.copyItem(at: file, to: Self.folderURL.appendingPathComponent(file.lastPathComponent))
         }
-        defaults.set(true, forKey: Self.seededKey)
+        defaults.set(plan.seeded.sorted(), forKey: Self.seededNamesKey)
     }
 }

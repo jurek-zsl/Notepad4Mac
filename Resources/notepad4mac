@@ -1,0 +1,18 @@
+#!/bin/sh
+# notepad4mac [file ...]  open files (or just the app) in Notepad4Mac.
+# Link it onto your PATH once:  ln -s /Applications/Notepad4Mac.app/Contents/Resources/notepad4mac /usr/local/bin/notepad4mac
+self="$(readlink -f "$0")"
+app="${self%/Contents/Resources/*}"
+if [ "$app" = "$self" ] || [ ! -d "$app" ]; then
+  echo "notepad4mac: cannot find Notepad4Mac.app next to this script" >&2
+  exit 1
+fi
+if [ "$#" -eq 0 ]; then exec open -a "$app"; fi
+for f in "$@"; do
+  if [ ! -e "$f" ]; then            # like Notepad's "create a new file?": make an empty one so it can be opened
+    dir="$(dirname "$f")"
+    if [ ! -d "$dir" ]; then echo "notepad4mac: no such folder: $dir" >&2; exit 1; fi
+    : > "$f" || exit 1
+  fi
+done
+exec open -a "$app" -- "$@"

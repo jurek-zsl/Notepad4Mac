@@ -104,6 +104,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
             self.refreshTitle()
             self.scheduleRecoverySnapshot()
         }
+        (editor.textView as? ArtTextView)?.onFileDrop = { [weak self] urls in self?.documentIO.open(urls: urls) }
         return editor
     }
 
@@ -175,9 +176,15 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     /// Puts a decoded file into this window's document.
     func load(_ decoded: DecodedText, from url: URL) {
         editor.load(decoded.text)
+        NSDocumentController.shared.noteNewRecentDocumentURL(url)
         tabs.update(doc.id) { $0.url = url; $0.format = decoded.format; $0.isDirty = false }
         refreshTitle()
         refreshStatusBar()
+    }
+
+    /// File > Print…: the whole text, wrapped to the page, in the editor's font at 100% zoom.
+    func printDocument() {
+        Printing.print(text: editor.text, font: editorFont, jobTitle: doc.title, window: window)
     }
 
     func refreshTitle() {

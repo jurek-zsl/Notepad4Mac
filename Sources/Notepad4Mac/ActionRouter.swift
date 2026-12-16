@@ -16,10 +16,12 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .newWindow: (NSApp.delegate as? AppDelegate)?.newWindow()
         case .exit: NSApp.terminate(nil)
         case .about:
-            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Notepad4Mac", .applicationVersion: "1.0"])
+            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Notepad4Mac", .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""])
         case .appearanceSystem: AppearanceManager.shared.preference = .system
         case .appearanceLight: AppearanceManager.shared.preference = .light
         case .appearanceDark: AppearanceManager.shared.preference = .dark
+        case .pageSetup: Printing.pageSetup()
+        case .clearRecent: NSDocumentController.shared.clearRecentDocuments(nil)
         case .skinDefault: SkinStore.shared.deselect()
         case .skinShowArt: SkinStore.shared.showsArt.toggle()
         case .skinInstall: installSkin()
@@ -70,6 +72,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .open: c.documentIO.openPanel()
         case .save: c.documentIO.save()
         case .saveAs: c.documentIO.saveAs()
+        case .print: c.printDocument()
         case .closeWindow: c.window?.performClose(nil)
         case .wordWrap: c.setWordWrap(!c.wordWrap)
         case .font:
@@ -115,7 +118,8 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         switch action {
         case .appearanceSystem, .appearanceLight, .appearanceDark: return !SkinStore.shared.isActive   // a skin sets all colours
         case .skinShowArt: return SkinStore.shared.hasBackdropArt   // greyed out with no skin, or a skin without art
-        case .newWindow, .exit, .about, .skinDefault, .skinInstall, .skinOpenFolder: return true
+        case .newWindow, .exit, .about, .pageSetup, .skinDefault, .skinInstall, .skinOpenFolder: return true
+        case .clearRecent: return !NSDocumentController.shared.recentDocumentURLs.isEmpty
         case .statusBar: return c != nil && !(c?.wordWrap ?? false)
         default: return c != nil
         }
@@ -127,6 +131,19 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         guard let raw = item.representedObject as? String, let action = AppAction(rawValue: raw) else { return }
         perform(action, in: nil)
     }
+
+    @objc func recentMenuItemSelected(_ item: NSMenuItem) {
+        guard let token = item.representedObject as? RecentMenuToken else { return }
+        openRecent(path: token.path)
+    }
+
+    /// Opens a File > Open Recent entry in the active window (a new one if that already holds a document).
+    func openRecent(path: String) {
+        guard let c = activeController ?? (NSApp.delegate as? AppDelegate)?.newWindow() else { return }
+        c.documentIO.open(urls: [URL(fileURLWithPath: path)])
+    }
+
+    static var recentPaths: [String] { NSDocumentController.shared.recentDocumentURLs.map(\.path) }
 
     @objc func skinMenuItemSelected(_ item: NSMenuItem) {
         guard let token = item.representedObject as? SkinMenuToken else { return }
@@ -170,21 +187,35 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     private func makeMenu(title: String, entries: [MenuEntry]) -> NSMenu {
         let menu = NSMenu(title: title)
         menu.autoenablesItems = true
-        if title == Self.skinsMenuTitle { menu.delegate = self }   // refilled with the installed skins each time it opens
+        if title == Self.skinsMenuTitle || title == Self.recentMenuTitle { menu.delegate = self }   // refilled each time it opens
         populate(menu, entries)
         return menu
     }
 
     private static let skinsMenuTitle = "Skins"
+    private static let recentMenuTitle = "Open Recent"
 
-    /// The Skins submenu lists whatever is in the skins folder right now.
+    /// The Skins submenu lists whatever is in the skins folder right now, Open Recent the files opened lately.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard menu.title == Self.skinsMenuTitle else { return }
-        let view = MenuModel.menus(skinNames: SkinStore.shared.installedNames).first { $0.title == "View" }
-        for case let .submenu(title, entries) in view?.entries ?? [] where title == Self.skinsMenuTitle {
-            menu.removeAllItems()
-            populate(menu, entries)
+        guard menu.title == Self.skinsMenuTitle || menu.title == Self.recentMenuTitle else { return }
+        let specs = MenuModel.menus(skinNames: SkinStore.shared.installedNames, recentPaths: Self.recentPaths)
+        for spec in specs {
+            for case let .submenu(title, entries) in spec.entries where title == menu.title {
+                menu.removeAllItems()
+                populate(menu, entries)
+            }
         }
+    }
+
+    /// Hovering a skin in the menu shows it; the saved choice only changes on a click.
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+        guard menu.title == Self.skinsMenuTitle else { return }
+        if let token = item?.representedObject as? SkinMenuToken { SkinStore.shared.preview(name: token.name) } else { SkinStore.shared.endPreview() }
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        guard menu.title == Self.skinsMenuTitle else { return }
+        DispatchQueue.main.async { SkinStore.shared.endPreview() }   // a click on a skin selects it first, which makes this a no-op
     }
 
     private func populate(_ menu: NSMenu, _ entries: [MenuEntry]) {
@@ -196,6 +227,11 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 let item = NSMenuItem(title: title, action: #selector(skinMenuItemSelected(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = SkinMenuToken(name: name)
+                menu.addItem(item)
+            case let .recent(path, title):
+                let item = NSMenuItem(title: title, action: #selector(recentMenuItemSelected(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = RecentMenuToken(path: path)
                 menu.addItem(item)
             case let .submenu(subTitle, sub):
                 let item = NSMenuItem(title: subTitle, action: nil, keyEquivalent: "")
@@ -218,6 +254,12 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
             }
         }
     }
+}
+
+/// Carries a recent file's path on a menu item.
+final class RecentMenuToken: NSObject {
+    let path: String
+    init(path: String) { self.path = path }
 }
 
 /// Carries a skin's name on a menu item (a plain string could collide with an action's raw value).
