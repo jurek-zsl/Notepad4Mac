@@ -4,7 +4,6 @@ import NotepadCore
 /// The editor's text view. Besides the page colour it paints the skin's pictures in the corners of the visible text area
 /// (fixed while the text scrolls), before the glyphs, so text is always drawn on top of them.
 final class ArtTextView: NSTextView {
-    private static let margin: CGFloat = 8
     /// NOTEPAD_ARTSTRENGTH (0...1) overrides the skin's strength for snapshots.
     private static let strengthOverride: CGFloat? = {
         ProcessInfo.processInfo.environment["NOTEPAD_ARTSTRENGTH"].flatMap(Double.init).map { CGFloat(min(max($0, 0), 1)) }
@@ -33,22 +32,25 @@ final class ArtTextView: NSTextView {
         return true
     }
 
+    /// Corners first so they win, then the centre watermark; a picture that would overlap one already placed is left out.
+    private static let drawOrder: [ArtCorner] = [.topLeft, .topRight, .bottomLeft, .bottomRight, .center]
+
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard let art = SkinStore.shared.art, SkinStore.shared.showsArt, art.hasBackdrop else { return }
-        let v = visibleRect, m = Self.margin
+        let v = visibleRect
         let strength = Self.strengthOverride ?? art.strength
         var placed: [NSRect] = []
-        for corner in [ArtCorner.topLeft, .topRight, .bottomLeft, .bottomRight] {
-            guard let sprite = art.corners[corner] else { continue }
-            let w = sprite.size.width, h = sprite.size.height
-            guard v.width >= w + 2 * m, v.height >= h + 2 * m else { continue }   // too small a window: show nothing
-            let x = (corner == .topLeft || corner == .bottomLeft) ? v.minX + m : v.maxX - w - m
-            let y = (corner == .topLeft || corner == .topRight) ? v.minY + m : v.maxY - h - m   // flipped view: minY is the top
-            let r = NSRect(x: x.rounded(), y: y.rounded(), width: w, height: h)
+        for slot in Self.drawOrder {
+            guard let sprite = art.corners[slot], let placement = art.placements[slot] else { continue }
+            // Fixed pictures sit in the visible area; scrolling ones in the whole document, so they move with the text.
+            let area = placement.scrolls ? NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, v.height)) : v
+            guard let f = placement.frame(spriteWidth: Int(sprite.size.width), spriteHeight: Int(sprite.size.height),
+                                          areaWidth: Int(area.width), areaHeight: Int(area.height)) else { continue }   // too small a window: show nothing
+            let r = NSRect(x: area.minX + CGFloat(f.x), y: area.minY + CGFloat(f.y), width: CGFloat(f.width), height: CGFloat(f.height))   // flipped view: minY is the top
             guard !placed.contains(where: { $0.intersects(r) }) else { continue }   // never two pictures on top of each other
             placed.append(r)
-            Crisp.sprite(sprite, at: r.origin, alpha: strength)
+            Crisp.sprite(sprite, at: r.origin, alpha: strength, scale: placement.scale)
         }
     }
 }

@@ -25,6 +25,8 @@ final class SkinArt {
     /// its own (used as made); for a `.wsz` they are Winamp's player picture (top right) and equaliser picture (bottom
     /// right) with the skin's own UI stripped out.
     let corners: [ArtCorner: Sprite]
+    /// Where each picture goes (anchor, offsets, scale, scrolling). Only `.npsz` skins can change the defaults.
+    let placements: [ArtCorner: ArtPlacement]
     /// How strongly the pictures show, 0...1.
     let strength: CGFloat
     var hasBackdrop: Bool { !corners.isEmpty }
@@ -71,6 +73,8 @@ final class SkinArt {
             strength = CGFloat(package.artStrength ?? 60) / 100
         }
         corners = pictures
+        placements = package.format == .npsz ? package.artPlacements
+            : Dictionary(uniqueKeysWithValues: ArtCorner.allCases.map { ($0, ArtPlacement(slot: $0, ini: nil)) })
         menuTile = package.npMenuBMP.flatMap(Self.decode).map(Sprite.init)
         statusTile = package.npStatusBMP.flatMap(Self.decode).map(Sprite.init)
     }
@@ -109,8 +113,8 @@ extension Crisp {
     enum Axis { case horizontal, vertical }
 
     /// Draws `s` at whole-point `origin`, one sprite pixel per point, without smoothing. Works in flipped views.
-    static func sprite(_ s: Sprite, at origin: NSPoint, alpha: CGFloat = 1) {
-        let rect = NSRect(x: origin.x.rounded(), y: origin.y.rounded(), width: s.size.width, height: s.size.height)
+    static func sprite(_ s: Sprite, at origin: NSPoint, alpha: CGFloat = 1, scale: Int = 1) {
+        let rect = NSRect(x: origin.x.rounded(), y: origin.y.rounded(), width: s.size.width * CGFloat(scale), height: s.size.height * CGFloat(scale))
         let ctx = NSGraphicsContext.current
         let old = ctx?.imageInterpolation
         ctx?.imageInterpolation = .none

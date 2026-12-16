@@ -9,85 +9,105 @@ final class SearchSession {
     var options = FindOptions(matchCase: false, wrapAround: true, backwards: false)
 }
 
-/// Find / Replace dialog: a small non-modal utility panel like Notepad's.
+/// Find / Replace dialog: a small non-modal panel like Notepad's, drawn with the app's own flat controls so it follows
+/// the light, dark and skin themes.
 final class FindReplacePanel: NSPanel {
     static let shared = FindReplacePanel()
 
-    private let findField = NSTextField()
-    private let replaceField = NSTextField()
-    private let replaceLabel = NSTextField(labelWithString: "Replace with:")
-    private let matchCase = NSButton(checkboxWithTitle: "Match case", target: nil, action: nil)
-    private let wrap = NSButton(checkboxWithTitle: "Wrap around", target: nil, action: nil)
-    private let up = NSButton(radioButtonWithTitle: "Up", target: nil, action: nil)
-    private let down = NSButton(radioButtonWithTitle: "Down", target: nil, action: nil)
-    private let findNextButton = NSButton(title: "Find Next", target: nil, action: nil)
-    private let replaceButton = NSButton(title: "Replace", target: nil, action: nil)
-    private let replaceAllButton = NSButton(title: "Replace All", target: nil, action: nil)
-    private let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
-    private var heightConstraint: NSLayoutConstraint!
+    private let findField = FlatField()
+    private let replaceField = FlatField()
+    private let replaceLabel = ThemedLabel("Replace with:")
+    private let matchCase = FlatToggle(title: "Match case")
+    private let wrap = FlatToggle(title: "Wrap around")
+    private let up = FlatToggle(title: "Up", isRadio: true)
+    private let down = FlatToggle(title: "Down", isRadio: true)
+    private let findNextButton = FlatButton(title: "Find Next", isDefault: true)
+    private let replaceButton = FlatButton(title: "Replace")
+    private let replaceAllButton = FlatButton(title: "Replace All")
+    private let cancelButton = FlatButton(title: "Cancel")
+    private let grid = NSGridView()
+    private lazy var titleBar = DialogTitleBar { [weak self] in self?.orderOut(nil) }
 
     private init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 440, height: 130),
-                   styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: false)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 440, height: 150), styleMask: [.borderless], backing: .buffered, defer: false)
         isFloatingPanel = true
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
+        hasShadow = true
+        animationBehavior = .none
         build()
+        applyThemeColors()
+        NotificationCenter.default.addObserver(self, selector: #selector(applyThemeColors), name: .themeDidChange, object: nil)
     }
 
-    private func build() {
-        let findLabel = NSTextField(labelWithString: "Find what:")
-        [findLabel, replaceLabel].forEach { $0.alignment = .right; $0.font = .systemFont(ofSize: 12) }
-        [findField, replaceField].forEach { $0.font = .systemFont(ofSize: 12) }
-        [matchCase, wrap, up, down].forEach { ($0 as NSButton).font = .systemFont(ofSize: 12) }
-        up.target = self; up.action = #selector(directionChanged)
-        down.target = self; down.action = #selector(directionChanged)
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { orderOut(nil) }
 
-        let grid = NSGridView(views: [[findLabel, findField], [replaceLabel, replaceField]])
+    @objc private func applyThemeColors() { backgroundColor = AppearanceManager.shared.theme.menuStrip.nsColor }
+
+    private func build() {
+        let findLabel = ThemedLabel("Find what:")
+        [findLabel, replaceLabel].forEach { $0.alignment = .right }
+        findField.onReturn = { [weak self] in self?.findNext() }
+        replaceField.onReturn = { [weak self] in self?.findNext() }
+        for toggle in [up, down] { toggle.onChange = { [weak self] _ in self?.directionChanged(toggle) } }
+
+        grid.addRow(with: [findLabel, findField])
+        grid.addRow(with: [replaceLabel, replaceField])
         grid.column(at: 0).width = 84
         grid.column(at: 1).width = 200
         grid.rowSpacing = 8
         grid.columnSpacing = 8
 
-        let options = NSStackView(views: [NSStackView(views: [matchCase, wrap]), NSStackView(views: [up, down])])
-        (options.views[0] as? NSStackView)?.orientation = .vertical
-        (options.views[0] as? NSStackView)?.alignment = .leading
-        (options.views[1] as? NSStackView)?.orientation = .horizontal
+        let checks = NSStackView(views: [matchCase, wrap])
+        checks.orientation = .vertical
+        checks.alignment = .leading
+        checks.spacing = 4
+        let direction = NSStackView(views: [up, down])
+        direction.orientation = .horizontal
+        direction.spacing = 14
+        let options = NSStackView(views: [checks, direction])
         options.orientation = .horizontal
+        options.alignment = .top
         options.spacing = 24
         let left = NSStackView(views: [grid, options])
         left.orientation = .vertical
         left.alignment = .leading
-        left.spacing = 10
+        left.spacing = 12
 
         let buttons = NSStackView(views: [findNextButton, replaceButton, replaceAllButton, cancelButton])
         buttons.orientation = .vertical
         buttons.spacing = 6
-        for b in [findNextButton, replaceButton, replaceAllButton, cancelButton] {
-            b.widthAnchor.constraint(equalToConstant: 96).isActive = true
-            b.font = .systemFont(ofSize: 12)
-        }
-        findNextButton.target = self; findNextButton.action = #selector(findNext)
-        findNextButton.keyEquivalent = "\r"
-        replaceButton.target = self; replaceButton.action = #selector(replaceOne)
-        replaceAllButton.target = self; replaceAllButton.action = #selector(replaceEverything)
-        cancelButton.target = self; cancelButton.action = #selector(cancel)
-        cancelButton.keyEquivalent = "\u{1b}"
+        for b in [findNextButton, replaceButton, replaceAllButton, cancelButton] { b.widthAnchor.constraint(equalToConstant: 96).isActive = true }
+        findNextButton.onClick = { [weak self] in self?.findNext() }
+        replaceButton.onClick = { [weak self] in self?.replaceOne() }
+        replaceAllButton.onClick = { [weak self] in self?.replaceEverything() }
+        cancelButton.onClick = { [weak self] in self?.orderOut(nil) }
 
-        let root = NSStackView(views: [left, buttons])
-        root.orientation = .horizontal
-        root.alignment = .top
-        root.spacing = 16
-        root.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
-        root.translatesAutoresizingMaskIntoConstraints = false
-        contentView = NSView()
-        contentView?.addSubview(root)
+        let body = NSStackView(views: [left, buttons])
+        body.orientation = .horizontal
+        body.alignment = .top
+        body.spacing = 16
+        body.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 20, right: 14)
+
+        let root = ThemedView(background: { $0.menuStrip })
+        root.translatesAutoresizingMaskIntoConstraints = true
+        let frame = FrameOverlay()
+        [titleBar, body, frame].forEach { v in v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
         NSLayoutConstraint.activate([
-            root.topAnchor.constraint(equalTo: contentView!.topAnchor),
-            root.leadingAnchor.constraint(equalTo: contentView!.leadingAnchor),
-            root.trailingAnchor.constraint(equalTo: contentView!.trailingAnchor),
-            root.bottomAnchor.constraint(equalTo: contentView!.bottomAnchor),
+            titleBar.topAnchor.constraint(equalTo: root.topAnchor),
+            titleBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            titleBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            body.topAnchor.constraint(equalTo: titleBar.bottomAnchor),
+            body.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            body.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            frame.topAnchor.constraint(equalTo: root.topAnchor),
+            frame.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            frame.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            frame.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
+        contentView = root
     }
 
     func present(replace: Bool) {
@@ -100,43 +120,42 @@ final class FindReplacePanel: NSPanel {
         }
         findField.stringValue = s.query
         replaceField.stringValue = s.replacement
-        matchCase.state = s.options.matchCase ? .on : .off
-        wrap.state = s.options.wrapAround ? .on : .off
-        up.state = s.options.backwards ? .on : .off
-        down.state = s.options.backwards ? .off : .on
-        replaceLabel.isHidden = !replace
-        replaceField.isHidden = !replace
+        matchCase.isOn = s.options.matchCase
+        wrap.isOn = s.options.wrapAround
+        up.isOn = s.options.backwards
+        down.isOn = !s.options.backwards
+        grid.row(at: 1).isHidden = !replace
         replaceButton.isHidden = !replace
         replaceAllButton.isHidden = !replace
-        title = replace ? "Replace" : "Find"
+        titleBar.title = replace ? "Replace" : "Find"
+        contentView?.needsLayout = true
         contentView?.layoutSubtreeIfNeeded()
         setContentSize(contentView?.fittingSize ?? frame.size)
         if !isVisible { center() }
         makeKeyAndOrderFront(nil)
-        makeFirstResponder(findField)
-        findField.selectText(nil)
+        makeFirstResponder(findField.textField)
+        findField.textField.selectText(nil)
     }
 
     private func commit() {
         let s = SearchSession.shared
         s.query = findField.stringValue
         s.replacement = replaceField.stringValue
-        s.options.matchCase = matchCase.state == .on
-        s.options.wrapAround = wrap.state == .on
-        s.options.backwards = up.state == .on
+        s.options.matchCase = matchCase.isOn
+        s.options.wrapAround = wrap.isOn
+        s.options.backwards = up.isOn
     }
 
-    @objc private func directionChanged(_ sender: NSButton) {
-        up.state = sender === up ? .on : .off
-        down.state = sender === down ? .on : .off
+    private func directionChanged(_ sender: FlatToggle) {
+        up.isOn = sender === up
+        down.isOn = sender === down
     }
 
     private var target: NotepadWindowController? { ActionRouter.shared.activeController }
 
-    @objc private func findNext() { commit(); target?.findNext(backwards: nil) }
-    @objc private func replaceOne() { commit(); target?.replaceCurrent() }
-    @objc private func replaceEverything() { commit(); target?.replaceAll() }
-    @objc private func cancel() { orderOut(nil) }
+    private func findNext() { commit(); target?.findNext(backwards: nil) }
+    private func replaceOne() { commit(); target?.replaceCurrent() }
+    private func replaceEverything() { commit(); target?.replaceAll() }
 }
 
 extension NotepadWindowController {

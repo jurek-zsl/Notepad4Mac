@@ -4,9 +4,11 @@ public enum SkinError: Error, Equatable, Sendable {
     case notASkin, badBitmap, zip(ZipError)
 }
 
-/// Where a skin picture sits in the text area.
+/// The picture slots of a skin: one file per slot (`art-top-left.png` ...). Each slot has a default place, a corner (or the
+/// middle for the watermark), which `notepad.txt` can override; see `ArtPlacement`.
 public enum ArtCorner: String, CaseIterable, Sendable, Hashable {
     case topLeft = "art-top-left", topRight = "art-top-right", bottomLeft = "art-bottom-left", bottomRight = "art-bottom-right"
+    case center = "art-center"
 }
 
 /// The parts of a `.wsz` that Notepad4Mac uses, pulled out of the zip in memory. Names match case-insensitively on
@@ -22,6 +24,8 @@ public struct SkinPackage: Sendable {
     public let format: SkinFormat
     /// `.npsz` only: the PNG or BMP pictures for the four corners of the text area, exactly as the author made them.
     public let art: [ArtCorner: Data]
+    /// Where each picture goes: the slot's corner unless `notepad.txt` says otherwise.
+    public let artPlacements: [ArtCorner: ArtPlacement]
     /// From `notepad.txt`: `Name=`, `Author=` and `ArtStrength=` (0 to 100; nil if absent or not a number).
     public let name, author: String?
     public let artStrength: Int?
@@ -64,7 +68,8 @@ public struct SkinPackage: Sendable {
         mainBMP = try bitmap("main.bmp")
         eqmainBMP = try bitmap("eqmain.bmp")
         pleditIni = try ini("pledit.txt")
-        notepadIni = try ini("notepad.txt")
+        let notepad = try ini("notepad.txt")
+        notepadIni = notepad
 
         var pictures: [ArtCorner: Data] = [:]
         if format == .npsz {
@@ -79,6 +84,7 @@ public struct SkinPackage: Sendable {
             }
         }
         art = pictures
+        artPlacements = Dictionary(uniqueKeysWithValues: ArtCorner.allCases.map { ($0, ArtPlacement(slot: $0, ini: notepad)) })
         name = notepadIni?.value("Name").flatMap { $0.isEmpty ? nil : $0 }
         author = notepadIni?.value("Author").flatMap { $0.isEmpty ? nil : $0 }
         artStrength = notepadIni?.value("ArtStrength").flatMap { Int($0) }.map { min(max($0, 0), 100) }

@@ -19,6 +19,7 @@ Every file name is matched without regard to case, and may sit inside a folder i
 | `art-top-right.png` | up to 512 x 512 | Top right corner |
 | `art-bottom-left.png` | up to 512 x 512 | Bottom left corner |
 | `art-bottom-right.png` | up to 512 x 512 | Bottom right corner |
+| `art-center.png` | up to 512 x 512 | A watermark in the middle of the text area |
 
 Pictures can be PNG (preferred, with transparency) or BMP. Every file is optional, but a skin needs at least one of
 the above. Anything missing falls back to the normal look.
@@ -51,10 +52,36 @@ the menu strip if `notepad.txt` does not.
 
 * Drawn exactly as you made them, one image pixel per point (so 2x on a Retina screen, hard-edged, never smoothed).
   There is no filter and no dimming other than `ArtStrength`, so draw them to look right on your page colour.
-* They stay fixed in the corner while the text scrolls, and are painted *under* the text.
+* They stay fixed while the text scrolls (unless you ask otherwise, see "Placing pictures"), and are painted *under* the text.
 * A picture is hidden when the window is too small for it (it needs its size plus 8 points on every side), and a
   picture that would overlap one already shown is skipped.
 * Keep the left side calm: text starts there. Right-hand corners are the natural place for art.
+
+## Placing pictures
+
+Each picture has a default place (its corner, or the middle for `art-center.png`), and `notepad.txt` can change it per
+picture. Every key is optional; use the picture's name: `ArtTopLeft`, `ArtTopRight`, `ArtBottomLeft`, `ArtBottomRight`
+or `ArtCenter`.
+
+```
+ArtTopRight.Anchor=center-right
+ArtTopRight.OffsetX=-24
+ArtTopRight.OffsetY=40
+ArtTopRight.Scale=2
+ArtTopRight.Scroll=scroll
+```
+
+| Key | Values | Default |
+|---|---|---|
+| `.Anchor` | `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right` | the picture's own corner (`center` for `ArtCenter`) |
+| `.OffsetX` / `.OffsetY` | whole points; positive moves right / down | `0` |
+| `.Scale` | `1` to `4`, whole numbers only, so pixel art stays sharp | `1` |
+| `.Scroll` | `fixed` stays put while the text scrolls; `scroll` moves with the text | `fixed` |
+
+Anchored pictures keep the 8 point margin to the edge (centred ones are centred). The offset is added after that, and
+the picture is always kept inside the text area. With `scroll` the picture is placed in the whole document, so
+`bottom-right` means the end of the text. Bad values are ignored. Pictures are placed corners first, then the middle one;
+whichever would overlap one already placed is left out.
 
 ## Art on and off
 
