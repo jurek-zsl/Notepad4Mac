@@ -1,0 +1,97 @@
+public enum AppAction: String, CaseIterable, Sendable {
+    case newTab, newWindow, open, save, saveAs, closeTab, exit
+    case undo, redo, cut, copy, paste, delete, find, findNext, replace, goTo, selectAll, timeDate
+    case wordWrap, font
+    case zoomIn, zoomOut, zoomReset, statusBar
+    case appearanceSystem, appearanceLight, appearanceDark
+    case about
+}
+
+public struct Shortcut: Hashable, Sendable {
+    /// Lowercase character, or "f5".
+    public var key: String
+    public var command: Bool
+    public var option: Bool
+    public var shift: Bool
+    public var control: Bool
+
+    public init(key: String, command: Bool = false, option: Bool = false, shift: Bool = false, control: Bool = false) {
+        self.key = key
+        self.command = command
+        self.option = option
+        self.shift = shift
+        self.control = control
+    }
+}
+
+public enum MenuEntry: Sendable {
+    case item(title: String, action: AppAction, shortcut: Shortcut?, checkable: Bool)
+    case separator
+    case submenu(title: String, entries: [MenuEntry])
+}
+
+public struct MenuSpec: Sendable {
+    public let title: String
+    public let entries: [MenuEntry]
+}
+
+public enum MenuModel {
+    private static func item(_ title: String, _ action: AppAction, _ shortcut: Shortcut? = nil, checkable: Bool = false) -> MenuEntry {
+        .item(title: title, action: action, shortcut: shortcut, checkable: checkable)
+    }
+    private static func cmd(_ key: String, shift: Bool = false, option: Bool = false) -> Shortcut {
+        Shortcut(key: key, command: true, option: option, shift: shift)
+    }
+
+    public static let menus: [MenuSpec] = [
+        MenuSpec(title: "File", entries: [
+            item("New Tab", .newTab, cmd("t")),
+            item("New Window", .newWindow, cmd("n", shift: true)),
+            .separator,
+            item("Open…", .open, cmd("o")),
+            item("Save", .save, cmd("s")),
+            item("Save As…", .saveAs, cmd("s", shift: true)),
+            .separator,
+            item("Close Tab", .closeTab, cmd("w")),
+            .separator,
+            item("Exit", .exit, cmd("q")),
+        ]),
+        MenuSpec(title: "Edit", entries: [
+            item("Undo", .undo, cmd("z")),
+            item("Redo", .redo, cmd("z", shift: true)),
+            .separator,
+            item("Cut", .cut, cmd("x")),
+            item("Copy", .copy, cmd("c")),
+            item("Paste", .paste, cmd("v")),
+            item("Delete", .delete),
+            .separator,
+            item("Find…", .find, cmd("f")),
+            item("Find Next", .findNext, cmd("g")),
+            item("Replace…", .replace, cmd("f", option: true)),
+            item("Go To…", .goTo, cmd("l")),
+            .separator,
+            item("Select All", .selectAll, cmd("a")),
+            item("Time/Date", .timeDate, Shortcut(key: "f5")),
+        ]),
+        MenuSpec(title: "Format", entries: [
+            item("Word Wrap", .wordWrap, checkable: true),
+            item("Font…", .font),
+        ]),
+        MenuSpec(title: "View", entries: [
+            item("Zoom In", .zoomIn, cmd("=")),
+            item("Zoom Out", .zoomOut, cmd("-")),
+            item("Restore Default Zoom", .zoomReset, cmd("0")),
+            .separator,
+            item("Status Bar", .statusBar, checkable: true),
+            .separator,
+            .submenu(title: "Appearance", entries: [
+                item("System", .appearanceSystem, checkable: true),
+                item("Light", .appearanceLight, checkable: true),
+                item("Dark", .appearanceDark, checkable: true),
+            ]),
+        ]),
+        MenuSpec(title: "Help", entries: [
+            item("About Notepad4Mac", .about),
+        ]),
+    ]
+}
