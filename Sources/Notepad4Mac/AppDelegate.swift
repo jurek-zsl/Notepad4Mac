@@ -8,6 +8,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
         if controllers.isEmpty { newWindow() }
         NSApp.activate(ignoringOtherApps: true)
+        // Launch-time measurement hook: quit as soon as the first window is on screen.
+        if ProcessInfo.processInfo.environment["NOTEPAD_EXIT_AFTER_SHOW"] != nil {
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
     }
 
     @discardableResult

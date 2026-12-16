@@ -2,6 +2,7 @@
 # Assembles build/Notepad4Mac.app from a release build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[ -f Resources/AppIcon.icns ] || swift Scripts/make-icon.swift
 swift build -c release
 APP=build/Notepad4Mac.app
 rm -rf "$APP"
