@@ -8,7 +8,6 @@ final class TitleBarView: ThemedView {
     static let skinnedHeight: CGFloat = 20
     static let appName = "Notepad4Mac"
     private static let nameFont = NSFont.systemFont(ofSize: 12)
-    private static let skinnedFont = NSFont.systemFont(ofSize: 11)
 
     var documentName = "Untitled" { didSet { needsDisplay = true } }
     var isEdited = false { didSet { needsDisplay = true } }
@@ -92,18 +91,7 @@ final class TitleBarView: ThemedView {
         let left = row.left.size.width
         Crisp.sprite(row.left, at: .zero)
         Crisp.tile(row.tile, in: NSRect(x: left, y: 0, width: bounds.width - left, height: Self.skinnedHeight), axis: .horizontal)
-
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        let attrs: [NSAttributedString.Key: Any] = [.font: Self.skinnedFont, .foregroundColor: theme.menuText.nsColor, .paragraphStyle: paragraph]
-        let title = "\(isEdited ? "*" : "")\(documentName) - \(Self.appName)"
-        let textSize = (title as NSString).size(withAttributes: attrs)
-        // Plate in the menu colours keeps the text readable over busy artwork; it stops short of the caption buttons.
-        let plateWidth = min(ceil(textSize.width) + 8, max(0, bounds.width - 29 - 50))
-        let plate = NSRect(x: 29, y: 3, width: plateWidth, height: 14)
-        Crisp.fill(plate, theme.titleBar.nsColor)
-        (title as NSString).draw(in: NSRect(x: plate.minX + 4, y: plate.minY + (plate.height - textSize.height) / 2,
-                                            width: max(0, plateWidth - 8), height: textSize.height), withAttributes: attrs)
+        // No title text here: it would cover the artwork. The file name is in the status bar (or the menu strip).
     }
 
     override func draw(_ dirtyRect: NSRect) {

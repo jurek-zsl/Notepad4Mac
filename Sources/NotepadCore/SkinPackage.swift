@@ -10,6 +10,8 @@ public struct SkinPackage: Sendable {
     public static let maxBitmapDimension = 2048
 
     public let pleditBMP, titlebarBMP, npMenuBMP, npStatusBMP: Data?
+    /// Winamp's player and equaliser window pictures, used only as optional backdrop art.
+    public let mainBMP, eqmainBMP: Data?
     public let pleditIni, notepadIni: SkinIni?
 
     public init(archiveData: Data) throws {
@@ -45,6 +47,8 @@ public struct SkinPackage: Sendable {
         titlebarBMP = try bitmap("titlebar.bmp")
         npMenuBMP = try bitmap("npmenu.bmp")
         npStatusBMP = try bitmap("npstatus.bmp")
+        mainBMP = try bitmap("main.bmp")
+        eqmainBMP = try bitmap("eqmain.bmp")
         pleditIni = try ini("pledit.txt")
         notepadIni = try ini("notepad.txt")
         if pleditBMP == nil, titlebarBMP == nil, npMenuBMP == nil, npStatusBMP == nil, pleditIni == nil, notepadIni == nil {

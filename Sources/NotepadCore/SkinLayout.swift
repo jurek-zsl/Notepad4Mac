@@ -24,6 +24,11 @@ public enum SkinLayout {
     public static let scrollHandle = SpriteRect(x: 52, y: 53, width: 8, height: 18)
     public static let scrollHandlePressed = SpriteRect(x: 61, y: 53, width: 8, height: 18)
 
+    // Backdrop art: the top-left 275 x 116 of main.bmp (player window) and of eqmain.bmp (equaliser window; the
+    // rest of that sheet holds slider sprites). Shown as pictures at their own size behind the text.
+    public static let mainArt = SpriteRect(x: 0, y: 0, width: 275, height: 116)
+    public static let eqArt = SpriteRect(x: 0, y: 0, width: 275, height: 116)
+
     // titlebar.bmp: 9x9 buttons, pressed variant one row (or column) over.
     public static let minimize = SpriteRect(x: 9, y: 0, width: 9, height: 9)
     public static let minimizePressed = SpriteRect(x: 9, y: 9, width: 9, height: 9)

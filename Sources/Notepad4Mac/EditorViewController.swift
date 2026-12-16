@@ -16,7 +16,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     init(tabID: UUID) {
         self.tabID = tabID
-        textView = NSTextView(usingTextLayoutManager: false)
+        textView = ArtTextView(usingTextLayoutManager: false)
         super.init(nibName: nil, bundle: nil)
         configure()
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: .themeDidChange, object: nil)
@@ -62,7 +62,15 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.autoresizingMask = [.width]
         textView.layoutManager?.allowsNonContiguousLayout = true
         scrollView.documentView = textView
+        // The backdrop art stays put while the text scrolls, so scrolling must redraw instead of copying pixels.
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(visibleAreaChanged), name: NSView.boundsDidChangeNotification,
+                                               object: scrollView.contentView)
         applyTheme()
+    }
+
+    @objc private func visibleAreaChanged() {
+        if SkinStore.shared.showsArt, SkinStore.shared.hasBackdropArt { textView.needsDisplay = true }
     }
 
     @objc private func themeChanged() {
@@ -81,6 +89,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.selectedTextAttributes = [.backgroundColor: t.selection.nsColor, .foregroundColor: NSColor.white]
         textView.typingAttributes[.foregroundColor] = t.pageText.nsColor
         scrollView.backgroundColor = t.scrollTrack.nsColor   // shows in the corner between the scrollbars
+        scrollView.contentView.copiesOnScroll = !(SkinStore.shared.showsArt && SkinStore.shared.hasBackdropArt)
+        textView.needsDisplay = true
     }
 
     /// Replaces the content, clears undo history, and does not report a change.

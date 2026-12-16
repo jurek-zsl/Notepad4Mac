@@ -54,6 +54,14 @@ enum BMPFixture {
         #expect(!SkinLayout.scrollHandle.fits(in: PixelSize(width: 280, height: 60)))
     }
 
+    @Test func backdropArtIsTheTopLeftWindowSizedAreaOfMainAndEqmain() {
+        #expect(SkinLayout.mainArt == SpriteRect(x: 0, y: 0, width: 275, height: 116))
+        #expect(SkinLayout.eqArt == SpriteRect(x: 0, y: 0, width: 275, height: 116))
+        #expect(SkinLayout.mainArt.fits(in: PixelSize(width: 275, height: 116)))
+        #expect(SkinLayout.eqArt.fits(in: PixelSize(width: 275, height: 315)))   // eqmain.bmp also holds slider sprites below
+        #expect(!SkinLayout.eqArt.fits(in: PixelSize(width: 275, height: 100)))
+    }
+
     @Test func publishedNumbers() {
         #expect(SkinLayout.topLeftActive == SpriteRect(x: 0, y: 0, width: 25, height: 20))
         #expect(SkinLayout.topLeftInactive == SpriteRect(x: 0, y: 21, width: 25, height: 20))
@@ -106,6 +114,16 @@ enum BMPFixture {
     @Test func extrasAreLoaded() throws {
         let p = try package([("pledit.txt", ini), ("npmenu.bmp", BMPFixture.make(width: 8, height: 20)), ("npstatus.bmp", BMPFixture.make(width: 8, height: 22))])
         #expect(p.npMenuBMP != nil && p.npStatusBMP != nil)
+    }
+
+    @Test func mainAndEqmainBitmapsAreLoadedForTheBackdrop() throws {
+        let p = try package([("pledit.txt", ini), ("MAIN.BMP", BMPFixture.make(width: 275, height: 116)), ("eqmain.bmp", BMPFixture.make(width: 275, height: 315))])
+        #expect(p.mainBMP != nil && p.eqmainBMP != nil)
+        #expect(try package([("pledit.txt", ini)]).mainBMP == nil)
+    }
+
+    @Test func oversizedMainBitmapIsBad() {
+        #expect(throws: SkinError.badBitmap) { try package([("pledit.txt", ini), ("main.bmp", BMPFixture.make(width: 5000, height: 10))]) }
     }
 
     @Test func zipWithoutAnySkinFilesIsNotASkin() {

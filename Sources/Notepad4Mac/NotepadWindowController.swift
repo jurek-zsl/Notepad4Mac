@@ -134,6 +134,16 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         window?.isDocumentEdited = doc.isDirty
         titleBar.documentName = doc.title
         titleBar.isEdited = doc.isDirty
+        refreshNameLabels()
+    }
+
+    /// Under a skin the title bar shows no text, so the file name goes in the status bar, or in the menu strip while the
+    /// status bar is hidden. Default look: neither is used.
+    private func refreshNameLabels() {
+        let label = (doc.isDirty ? "*" : "") + doc.title
+        let skinned = SkinStore.shared.isActive
+        statusBar.documentName = skinned ? label : ""
+        menuStrip.documentLabel = skinned && !statusBarVisible ? label : nil
     }
 
     /// False if the document has unsaved changes and the user cancelled.
@@ -157,6 +167,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         statusBar.isHidden = !statusBarVisible
         statusBarHeight.constant = statusBarVisible ? StatusBarView.height : 0
         refreshStatusBar()
+        refreshNameLabels()
     }
 
     func refreshStatusBar() {
@@ -173,5 +184,6 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         let hasEdge = SkinStore.shared.art?.leftTile != nil
         leftEdge.isHidden = !hasEdge
         contentLeading.constant = hasEdge ? SkinEdgeView.width : 0
+        refreshNameLabels()
     }
 }

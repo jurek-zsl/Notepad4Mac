@@ -113,3 +113,13 @@ Verified on this machine (macOS arm64, release build, no skin selected):
 | Bundle | 508 KB including the three original skins (earlier 608 KB) |
 
 Not verified: the open panel behind **Install Skin…** and the "Not a usable skin" alert on screen (the harness cannot see them); the install and rejection logic itself was exercised without the UI. Real Winamp skins are never committed; the tests read them from `~/Library/Application Support/MacAmp/Skins` and skip when that folder is absent.
+
+## Update 2 (skin art and the title)
+
+Requested after trying the first version with real skins:
+
+- **Backdrop art.** `main.bmp` (player window) and the top 275 x 116 of `eqmain.bmp` (equaliser window) are drawn behind the text at 30% strength, one art pixel per point and never stretched: the player picture in the top right of the visible text area, the equaliser picture in the bottom left. They stay put while the text scrolls, hide when the window is too small for them (with an 8 pt margin), and never overlap each other. Both bitmaps are optional; the three original skins have none. Drawn by `ArtTextView` in the text view's own background pass, so text is always on top.
+- **Switch.** View > Skins > **Show Skin Art** (checkable, on by default, remembered under the `skinArt` default). It is greyed out when no skin is active or the skin has no art.
+- **Title.** A skinned title bar shows only the skin's ornament and buttons, with no title text over it. The file name (with `*` when modified) is at the left of the status bar and, because the status bar is off by default, at the right end of the menu strip whenever a skin is active and the status bar is hidden. The default look keeps its normal title bar.
+
+Not verified live: pressing the Show Skin Art item in the real macOS menu bar, its saved setting, and scrolling with the art showing. A second copy of the app was running, which the control tool latched onto. The check mark and toggle were verified through the app's own action hook, and the art placement, off state and name labels by snapshots of all three real skins.

@@ -30,4 +30,14 @@ private func realSkins() -> [URL] {
             #expect(p.pleditIni?.color("Normal") != nil, "\(url.lastPathComponent)")
         }
     }
+
+    @Test func realSkinsCarryMainAndEqArtThatFits() throws {
+        for url in realSkins() {
+            let p = try SkinPackage(archiveData: Data(contentsOf: url))
+            let main = try #require(p.mainBMP.flatMap(BMPInfo.size(of:)), "\(url.lastPathComponent) has no main.bmp")
+            let eq = try #require(p.eqmainBMP.flatMap(BMPInfo.size(of:)), "\(url.lastPathComponent) has no eqmain.bmp")
+            #expect(SkinLayout.mainArt.fits(in: main), "\(url.lastPathComponent) main \(main)")
+            #expect(SkinLayout.eqArt.fits(in: eq), "\(url.lastPathComponent) eqmain \(eq)")
+        }
+    }
 }

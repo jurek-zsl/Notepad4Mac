@@ -58,7 +58,7 @@ private let allItems = MenuModel.menus.flatMap { flatten($0.entries) }
     @Test func viewMenuHasSkinsSubmenuWithDefaultInstallAndOpenFolder() throws {
         let entries = try #require(skinsSubmenu([]))
         let actions = entries.compactMap { e -> AppAction? in if case let .item(_, a, _, _) = e { return a } else { return nil } }
-        #expect(actions == [.skinDefault, .skinInstall, .skinOpenFolder])
+        #expect(actions == [.skinDefault, .skinShowArt, .skinInstall, .skinOpenFolder])
     }
 
     @Test func skinNamesBecomeSkinEntriesInOrder() throws {
@@ -77,6 +77,16 @@ private let allItems = MenuModel.menus.flatMap { flatten($0.entries) }
         let view = try #require(MenuModel.menus.first { $0.title == "View" })
         let titles = view.entries.compactMap { e -> String? in if case let .submenu(t, _) = e { return t } else { return nil } }
         #expect(titles == ["Appearance", "Skins"])
+    }
+
+    @Test func showSkinArtIsCheckableAndSitsBetweenTheSkinListAndInstall() throws {
+        let entries = try #require(skinsSubmenu(["A"]))
+        let index = try #require(entries.firstIndex { if case let .item(_, a, _, _) = $0 { return a == .skinShowArt } else { return false } })
+        guard case let .item(title, _, _, checkable) = entries[index] else { return }
+        #expect(title == "Show Skin Art" && checkable)
+        guard case .separator = entries[index - 1] else { Issue.record("expected a separator before Show Skin Art"); return }
+        guard case let .item(_, next, _, _) = entries[index + 2] else { Issue.record("expected Install Skin after a separator"); return }
+        #expect(next == .skinInstall)
     }
 
     @Test func staticMenusMatchTheEmptySkinList() {

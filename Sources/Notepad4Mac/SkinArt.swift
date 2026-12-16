@@ -21,10 +21,15 @@ final class SkinArt {
     let scrollHandle, scrollHandlePressed: Sprite?
     let minimize, minimizePressed, maximize, maximizePressed, close, closePressed: Sprite?
     let menuTile, statusTile: Sprite?
+    /// Player and equaliser window pictures, drawn faintly behind the text when "Show Skin Art" is on.
+    let mainArt, eqArt: Sprite?
+    var hasBackdrop: Bool { mainArt != nil || eqArt != nil }
 
     init(package: SkinPackage) {
         let pledit = package.pleditBMP.flatMap(Self.decode)
         let titlebar = package.titlebarBMP.flatMap(Self.decode)
+        let main = package.mainBMP.flatMap(Self.decode)
+        let eqmain = package.eqmainBMP.flatMap(Self.decode)
 
         func cut(_ sheet: CGImage?, _ r: SpriteRect) -> Sprite? {
             guard let sheet, r.fits(in: PixelSize(width: sheet.width, height: sheet.height)),
@@ -48,6 +53,8 @@ final class SkinArt {
         maximizePressed = cut(titlebar, SkinLayout.shadePressed)
         close = cut(titlebar, SkinLayout.close)
         closePressed = cut(titlebar, SkinLayout.closePressed)
+        mainArt = cut(main, SkinLayout.mainArt)
+        eqArt = cut(eqmain, SkinLayout.eqArt)
         menuTile = package.npMenuBMP.flatMap(Self.decode).map(Sprite.init)
         statusTile = package.npStatusBMP.flatMap(Self.decode).map(Sprite.init)
     }
@@ -62,13 +69,13 @@ extension Crisp {
     enum Axis { case horizontal, vertical }
 
     /// Draws `s` at whole-point `origin`, one sprite pixel per point, without smoothing. Works in flipped views.
-    static func sprite(_ s: Sprite, at origin: NSPoint) {
+    static func sprite(_ s: Sprite, at origin: NSPoint, alpha: CGFloat = 1) {
         let rect = NSRect(x: origin.x.rounded(), y: origin.y.rounded(), width: s.size.width, height: s.size.height)
         let ctx = NSGraphicsContext.current
         let old = ctx?.imageInterpolation
         ctx?.imageInterpolation = .none
         NSImage(cgImage: s.image, size: s.size).draw(
-            in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+            in: rect, from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true,
             hints: [.interpolation: NSNumber(value: NSImageInterpolation.none.rawValue)])
         if let old { ctx?.imageInterpolation = old }
     }

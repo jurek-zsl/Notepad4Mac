@@ -6,11 +6,23 @@ final class SkinStore {
     static let shared = SkinStore()
     private static let selectionKey = "skin"
     private static let seededKey = "skinsSeeded"
+    private static let showArtKey = "skinArt"
     /// Largest `.wsz` file read from disk (the zip reader separately limits what it inflates).
     private static let maxFileBytes = 64 * 1024 * 1024
 
     /// Debug hooks switch this off so test runs do not rewrite the user's saved choice.
     var persists = true
+
+    /// "Show Skin Art": the skin's player and equaliser pictures behind the text. On unless the user turned it off.
+    var showsArt = UserDefaults.standard.object(forKey: "skinArt") as? Bool ?? true {
+        didSet {
+            guard showsArt != oldValue else { return }
+            if persists { UserDefaults.standard.set(showsArt, forKey: Self.showArtKey) }
+            AppearanceManager.shared.themeInputsChanged()
+        }
+    }
+    /// True when the active skin has art to show (so the menu item means something).
+    var hasBackdropArt: Bool { art?.hasBackdrop ?? false }
 
     private(set) var selectedName: String?
     private(set) var package: SkinPackage?

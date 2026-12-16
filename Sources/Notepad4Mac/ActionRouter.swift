@@ -21,6 +21,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .appearanceLight: AppearanceManager.shared.preference = .light
         case .appearanceDark: AppearanceManager.shared.preference = .dark
         case .skinDefault: SkinStore.shared.deselect()
+        case .skinShowArt: SkinStore.shared.showsArt.toggle()
         case .skinInstall: installSkin()
         case .skinOpenFolder:
             try? FileManager.default.createDirectory(at: SkinStore.folderURL, withIntermediateDirectories: true)
@@ -104,6 +105,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .appearanceLight: return AppearanceManager.shared.preference == .light
         case .appearanceDark: return AppearanceManager.shared.preference == .dark
         case .skinDefault: return !SkinStore.shared.isActive
+        case .skinShowArt: return SkinStore.shared.showsArt
         default: return false
         }
     }
@@ -112,6 +114,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         let c = controller ?? activeController
         switch action {
         case .appearanceSystem, .appearanceLight, .appearanceDark: return !SkinStore.shared.isActive   // a skin sets all colours
+        case .skinShowArt: return SkinStore.shared.hasBackdropArt   // greyed out with no skin, or a skin without art
         case .newWindow, .exit, .about, .skinDefault, .skinInstall, .skinOpenFolder: return true
         case .statusBar: return c != nil && !(c?.wordWrap ?? false)
         default: return c != nil
@@ -141,7 +144,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     }
 
     private func isCheckable(_ action: AppAction) -> Bool {
-        [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark, .skinDefault].contains(action)
+        [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark, .skinDefault, .skinShowArt].contains(action)
     }
 
     func buildMainMenu() -> NSMenu {

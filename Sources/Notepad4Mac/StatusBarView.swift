@@ -5,6 +5,8 @@ import NotepadCore
 final class StatusBarView: ThemedView {
     static let height: CGFloat = 22
     private var fields: [(text: String, width: CGFloat)] = []
+    /// The file name, shown at the left. Only set under a skin, where the title bar carries no text.
+    var documentName = "" { didSet { needsDisplay = true } }
 
     init() {
         super.init(background: { $0.statusBar })
@@ -47,6 +49,13 @@ final class StatusBarView: ThemedView {
             let size = (field.text as NSString).size(withAttributes: attrs)
             (field.text as NSString).draw(at: NSPoint(x: left + 10, y: (bounds.height - size.height) / 2 + 0.5), withAttributes: attrs)
             right = left
+        }
+        if !documentName.isEmpty, right - 16 > 40 {
+            let p = NSMutableParagraphStyle()
+            p.lineBreakMode = .byTruncatingTail
+            var named = attrs; named[.paragraphStyle] = p
+            let size = (documentName as NSString).size(withAttributes: named)
+            (documentName as NSString).draw(in: NSRect(x: 8, y: (bounds.height - size.height) / 2 + 0.5, width: right - 16, height: size.height), withAttributes: named)
         }
     }
 }

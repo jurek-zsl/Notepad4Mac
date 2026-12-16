@@ -4,7 +4,7 @@ public enum AppAction: String, CaseIterable, Sendable {
     case wordWrap, font
     case zoomIn, zoomOut, zoomReset, statusBar
     case appearanceSystem, appearanceLight, appearanceDark
-    case skinDefault, skinInstall, skinOpenFolder
+    case skinDefault, skinShowArt, skinInstall, skinOpenFolder
     case about
 }
 
@@ -98,7 +98,8 @@ public enum MenuModel {
             .submenu(title: "Skins", entries:
                 [item("Default", .skinDefault, checkable: true)]
                 + skinNames.map { MenuEntry.skin(name: $0) }
-                + [.separator, item("Install Skin…", .skinInstall), item("Open Skins Folder", .skinOpenFolder)]),
+                + [.separator, item("Show Skin Art", .skinShowArt, checkable: true),
+                   .separator, item("Install Skin…", .skinInstall), item("Open Skins Folder", .skinOpenFolder)]),
         ]),
         MenuSpec(title: "Help", entries: [
             item("About Notepad4Mac", .about),

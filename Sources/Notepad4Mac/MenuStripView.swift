@@ -5,6 +5,8 @@ import NotepadCore
 final class MenuStripView: ThemedView {
     weak var controller: NotepadWindowController?
 
+    /// Under a skin with the status bar hidden, the file name is shown at the right end of the strip.
+    var documentLabel: String? { didSet { needsDisplay = true } }
     private let menus = MenuModel.menus
     private var hoverIndex: Int?
     private var openIndex: Int?
@@ -45,6 +47,17 @@ final class MenuStripView: ThemedView {
             let attrs: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: t.menuText.nsColor]
             let size = (menus[i].title as NSString).size(withAttributes: attrs)
             (menus[i].title as NSString).draw(at: NSPoint(x: r.minX + Self.hPad, y: r.minY + (r.height - size.height) / 2), withAttributes: attrs)
+        }
+        if let label = documentLabel, !label.isEmpty {
+            let start = cellRect(menus.count - 1).maxX + 12
+            let p = NSMutableParagraphStyle()
+            p.lineBreakMode = .byTruncatingHead   // keep the end of a long file name (and its extension)
+            p.alignment = .right
+            let attrs: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: t.menuText.nsColor, .paragraphStyle: p]
+            let size = (label as NSString).size(withAttributes: attrs)
+            if bounds.width - 8 - start > 40 {
+                (label as NSString).draw(in: NSRect(x: start, y: (bounds.height - size.height) / 2, width: bounds.width - 8 - start, height: size.height), withAttributes: attrs)
+            }
         }
     }
 
