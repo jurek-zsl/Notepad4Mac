@@ -40,7 +40,19 @@ final class ActionRouter: NSObject, NSMenuItemValidation {
         case .zoomOut: c.setZoom(c.zoomPercent - 10)
         case .zoomReset: c.setZoom(100)
         case .statusBar: c.setShowStatusBar(!c.showStatusBar)
-        default: break   // Edit actions (undo … timeDate) are implemented in Task 11
+        case .undo: NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+        case .redo: NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
+        case .cut: NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil)
+        case .copy: NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+        case .paste: NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
+        case .delete: NSApp.sendAction(#selector(NSText.delete(_:)), to: nil, from: nil)
+        case .selectAll: NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+        case .timeDate: c.insertTimeDate()
+        case .find: FindReplacePanel.shared.present(replace: false)
+        case .replace: FindReplacePanel.shared.present(replace: true)
+        case .findNext: c.findNext(backwards: nil)
+        case .goTo: c.goToLine()
+        default: break
         }
     }
 

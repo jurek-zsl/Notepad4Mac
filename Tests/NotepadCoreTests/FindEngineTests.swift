@@ -64,4 +64,21 @@ import Testing
         #expect(FindEngine.utf16Offset(ofLine: 0, in: "ab\ncd") == nil)
         #expect(FindEngine.utf16Offset(ofLine: 2, in: "a\n") == 2)
     }
+
+    @Test func selectionMatchesQueryIgnoringCaseByDefault() {
+        #expect(FindEngine.selectionMatches("abc", in: "xx ABC yy", range: NSRange(location: 3, length: 3), matchCase: false))
+        #expect(!FindEngine.selectionMatches("abc", in: "xx ABC yy", range: NSRange(location: 3, length: 3), matchCase: true))
+    }
+
+    @Test func selectionMatchRejectsWrongRangeAndEmptyQuery() {
+        #expect(!FindEngine.selectionMatches("abc", in: "xx abc yy", range: NSRange(location: 2, length: 3), matchCase: false))
+        #expect(!FindEngine.selectionMatches("", in: "abc", range: NSRange(location: 0, length: 0), matchCase: false))
+        #expect(!FindEngine.selectionMatches("abc", in: "abc", range: NSRange(location: 1, length: 9), matchCase: false))
+    }
+
+    @Test func selectionMatchHandlesEmojiOffsets() {
+        let text = "😀 find 😀 find"
+        let range = (text as NSString).range(of: "find", options: [], range: NSRange(location: 6, length: 9))
+        #expect(FindEngine.selectionMatches("find", in: text, range: range, matchCase: true))
+    }
 }

@@ -35,6 +35,14 @@ public enum FindEngine {
         return found.location == NSNotFound ? nil : found
     }
 
+    /// True when `range` (UTF-16 units) is inside `text` and spells exactly `query`.
+    public static func selectionMatches(_ query: String, in text: String, range: NSRange, matchCase: Bool) -> Bool {
+        let ns = text as NSString
+        guard !query.isEmpty, range.location != NSNotFound, range.location >= 0, NSMaxRange(range) <= ns.length else { return false }
+        let selected = ns.substring(with: range)
+        return matchCase ? selected == query : selected.compare(query, options: .caseInsensitive) == .orderedSame
+    }
+
     public static func replaceAll(_ query: String, with replacement: String, in text: String, matchCase: Bool) -> (text: String, count: Int) {
         guard !query.isEmpty else { return (text, 0) }
         let ns = text as NSString
