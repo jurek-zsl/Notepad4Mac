@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - **Find and Replace** now use the app's own flat controls and follow light, dark and every skin (also with a skin's
   title bar and font).
