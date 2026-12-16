@@ -1,0 +1,132 @@
+import AppKit
+import NotepadCore
+
+/// One editor per tab: a scroll view with a plain-text, TextKit 1 text view (chosen for predictable
+/// large-file performance), so text, undo history, scroll position and selection are per tab.
+final class EditorViewController: NSViewController, NSTextViewDelegate {
+    let tabID: UUID
+    let scrollView = NSScrollView()
+    let textView: NSTextView
+    var onTextChange: (() -> Void)?
+    var onSelectionChange: (() -> Void)?
+    private var isLoading = false
+    private var wrapEnabled = false
+
+    var text: String { textView.string }
+
+    init(tabID: UUID) {
+        self.tabID = tabID
+        textView = NSTextView(usingTextLayoutManager: false)
+        super.init(nibName: nil, bundle: nil)
+        configure()
+        NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: .themeDidChange, object: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    override func loadView() { view = scrollView }
+
+    private func configure() {
+        scrollView.scrollerStyle = .legacy
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = true
+        scrollView.autohidesScrollers = false
+        scrollView.verticalScroller = FlatScroller(vertical: true)
+        scrollView.horizontalScroller = FlatScroller(vertical: false)
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = true
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+
+        textView.delegate = self
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.usesFindBar = false
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.isContinuousSpellCheckingEnabled = false
+        textView.isGrammarCheckingEnabled = false
+        textView.isAutomaticLinkDetectionEnabled = false
+        textView.isAutomaticDataDetectionEnabled = false
+        textView.isAutomaticTextCompletionEnabled = false
+        textView.smartInsertDeleteEnabled = false
+        textView.textContainerInset = NSSize(width: 3, height: 2)
+        textView.drawsBackground = true
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.autoresizingMask = [.width]
+        textView.layoutManager?.allowsNonContiguousLayout = true
+        scrollView.documentView = textView
+        applyTheme()
+    }
+
+    @objc private func themeChanged() { applyTheme() }
+
+    private func applyTheme() {
+        let t = AppearanceManager.shared.theme
+        textView.backgroundColor = t.page.nsColor
+        textView.textColor = t.pageText.nsColor
+        textView.insertionPointColor = t.pageText.nsColor
+        textView.selectedTextAttributes = [.backgroundColor: t.selection.nsColor, .foregroundColor: NSColor.white]
+        textView.typingAttributes[.foregroundColor] = t.pageText.nsColor
+        scrollView.backgroundColor = t.scrollTrack.nsColor   // shows in the corner between the scrollbars
+    }
+
+    /// Replaces the content, clears undo history, and does not report a change.
+    func load(_ text: String) {
+        isLoading = true
+        textView.string = text
+        textView.undoManager?.removeAllActions()
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        applyTheme()
+        isLoading = false
+        onSelectionChange?()
+    }
+
+    func apply(wordWrap: Bool, zoomPercent: Int, font: NSFont) {
+        wrapEnabled = wordWrap
+        let size = max(1, font.pointSize * CGFloat(min(max(zoomPercent, 10), 500)) / 100)
+        textView.font = NSFont(descriptor: font.fontDescriptor, size: size) ?? font
+        textView.typingAttributes[.font] = textView.font
+        let container = textView.textContainer!
+        if wordWrap {
+            textView.isHorizontallyResizable = false
+            container.widthTracksTextView = true
+            container.containerSize = NSSize(width: scrollView.contentSize.width, height: .greatestFiniteMagnitude)
+        } else {
+            textView.isHorizontallyResizable = true
+            container.widthTracksTextView = false
+            container.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        }
+        scrollView.hasHorizontalScroller = !wordWrap
+        scrollView.tile()
+        syncWrapWidth()
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        syncWrapWidth()
+    }
+
+    /// With word wrap on, the text container must follow the visible width (the view is zero-sized until laid out).
+    private func syncWrapWidth() {
+        guard wrapEnabled, let container = textView.textContainer else { return }
+        let width = scrollView.contentSize.width
+        guard width > 0, container.containerSize.width != width else { return }
+        textView.setFrameSize(NSSize(width: width, height: textView.frame.height))
+        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+    }
+
+    func textDidChange(_ notification: Notification) {
+        if !isLoading { onTextChange?() }
+    }
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        onSelectionChange?()
+    }
+}
