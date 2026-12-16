@@ -53,10 +53,34 @@ final class SkinArt {
         maximizePressed = cut(titlebar, SkinLayout.shadePressed)
         close = cut(titlebar, SkinLayout.close)
         closePressed = cut(titlebar, SkinLayout.closePressed)
-        mainArt = cut(main, SkinLayout.mainArt)
-        eqArt = cut(eqmain, SkinLayout.eqArt)
+        mainArt = Self.withoutSkinUI(cut(main, SkinLayout.mainArt))
+        eqArt = Self.withoutSkinUI(cut(eqmain, SkinLayout.eqArt))
         menuTile = package.npMenuBMP.flatMap(Self.decode).map(Sprite.init)
         statusTile = package.npStatusBMP.flatMap(Self.decode).map(Sprite.init)
+    }
+
+    /// Drops the skin's own UI (black display slots, frame lines, labels) from a player or equaliser picture so only the
+    /// artwork is left; see `BackdropFilter`. Falls back to the picture as it is if pixels cannot be read.
+    private static func withoutSkinUI(_ sprite: Sprite?) -> Sprite? {
+        guard let sprite else { return nil }
+        let w = sprite.image.width, h = sprite.image.height
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return sprite }
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(sprite.image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard drawn else { return sprite }
+        var out = BackdropFilter.apply(rgba: bytes, width: w, height: h)
+        for i in 0..<(w * h) where out[i * 4 + 3] == 0 { out[i * 4] = 0; out[i * 4 + 1] = 0; out[i * 4 + 2] = 0 }   // premultiplied
+        guard let provider = CGDataProvider(data: Data(out) as CFData),
+              let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: space,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        else { return sprite }
+        return Sprite(image: image)
     }
 
     private static func decode(_ data: Data) -> CGImage? {
