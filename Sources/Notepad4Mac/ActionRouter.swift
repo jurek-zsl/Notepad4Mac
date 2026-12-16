@@ -21,6 +21,10 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .appearanceLight: AppearanceManager.shared.preference = .light
         case .appearanceDark: AppearanceManager.shared.preference = .dark
         case .pageSetup: Printing.pageSetup()
+        case .alwaysOnTop: AppSettings.alwaysOnTop.toggle()
+        case .windowOpacity: OpacityPanel.shared.present()
+        case .reopenLastFiles: AppSettings.reopenLastFiles.toggle()
+        case .globalHotkey: (NSApp.delegate as? AppDelegate)?.setGlobalHotkey(!AppSettings.globalHotkey)
         case .clearRecent: NSDocumentController.shared.clearRecentDocuments(nil)
         case .skinDefault: SkinStore.shared.deselect()
         case .skinShowArt: SkinStore.shared.showsArt.toggle()
@@ -109,6 +113,9 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .appearanceDark: return AppearanceManager.shared.preference == .dark
         case .skinDefault: return !SkinStore.shared.isActive
         case .skinShowArt: return SkinStore.shared.showsArt
+        case .alwaysOnTop: return AppSettings.alwaysOnTop
+        case .reopenLastFiles: return AppSettings.reopenLastFiles
+        case .globalHotkey: return AppSettings.globalHotkey
         default: return false
         }
     }
@@ -118,7 +125,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         switch action {
         case .appearanceSystem, .appearanceLight, .appearanceDark: return !SkinStore.shared.isActive   // a skin sets all colours
         case .skinShowArt: return SkinStore.shared.hasBackdropArt   // greyed out with no skin, or a skin without art
-        case .newWindow, .exit, .about, .pageSetup, .skinDefault, .skinInstall, .skinOpenFolder: return true
+        case .newWindow, .exit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder: return true
         case .clearRecent: return !NSDocumentController.shared.recentDocumentURLs.isEmpty
         case .statusBar: return c != nil && !(c?.wordWrap ?? false)
         default: return c != nil

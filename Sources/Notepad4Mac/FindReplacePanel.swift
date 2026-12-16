@@ -225,12 +225,27 @@ extension NotepadWindowController {
     }
 
     func insertTimeDate() {
+        editor.textView.insertText(Self.timeDateStamp(), replacementRange: editor.textView.selectedRange())
+    }
+
+    static func timeDateStamp(_ date: Date = Date()) -> String {
         let f = DateFormatter()
         f.locale = .current
         f.timeStyle = .short
         f.dateStyle = .short
-        let text = f.string(from: Date())
-        editor.textView.insertText(text, replacementRange: editor.textView.selectedRange())
+        return f.string(from: date)
+    }
+
+    /// A file whose first line is `.LOG` gets the time and date added at its end every time it is opened, with the caret
+    /// after it. The text counts as edited, as in Notepad, so closing asks whether to save.
+    func appendLogStampIfNeeded() {
+        guard let suffix = LogMode.stampSuffix(for: editor.text, stamp: Self.timeDateStamp()) else { return }
+        let view = editor.textView
+        let end = (view.string as NSString).length
+        view.insertText(suffix, replacementRange: NSRange(location: end, length: 0))
+        let newEnd = (view.string as NSString).length
+        view.setSelectedRange(NSRange(location: newEnd, length: 0))
+        view.scrollRangeToVisible(NSRange(location: newEnd, length: 0))
     }
 
     func goToLine() {

@@ -285,3 +285,43 @@ final class FrameOverlay: ThemedView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func draw(_ dirtyRect: NSRect) { Crisp.outline(bounds, theme.border.nsColor) }
 }
+
+/// A horizontal slider: a flat track, filled up to a square handle. `value` is 0...1.
+final class FlatSlider: ThemedView {
+    var value: Double = 1 { didSet { value = min(max(value, 0), 1); needsDisplay = true } }
+    var onChange: ((Double) -> Void)?
+    private static let handle = NSSize(width: 10, height: 20)
+
+    init() {
+        super.init(background: nil)
+        heightAnchor.constraint(equalToConstant: 24).isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { track(event) }
+    override func mouseDragged(with event: NSEvent) { track(event) }
+
+    private func track(_ event: NSEvent) {
+        let span = bounds.width - Self.handle.width
+        guard span > 0 else { return }
+        let x = convert(event.locationInWindow, from: nil).x - Self.handle.width / 2
+        value = Double(x / span)
+        onChange?(value)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let t = theme
+        let span = bounds.width - Self.handle.width
+        let track = NSRect(x: 0, y: ((bounds.height - 6) / 2).rounded(.down), width: bounds.width, height: 6)
+        Crisp.fill(track, t.page.nsColor)
+        Crisp.outline(track, t.border.nsColor)
+        let x = (CGFloat(value) * span).rounded()
+        Crisp.fill(NSRect(x: 1, y: track.minY + 1, width: x + Self.handle.width / 2, height: track.height - 2), t.selection.nsColor)
+        let h = NSRect(x: x, y: ((bounds.height - Self.handle.height) / 2).rounded(.down), width: Self.handle.width, height: Self.handle.height)
+        Crisp.fill(h, t.menuStrip.mixed(with: t.menuText, 0.12).nsColor)
+        Crisp.outline(h, t.menuText.nsColor)
+    }
+}

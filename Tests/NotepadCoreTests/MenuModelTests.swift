@@ -139,4 +139,19 @@ private let allItems = MenuModel.menus.flatMap { flatten($0.entries) }
     @Test func staticMenusMatchTheEmptySkinList() {
         #expect(MenuModel.menus.map(\.title) == MenuModel.menus(skinNames: []).map(\.title))
     }
+
+    @Test func windowAndStartupOptionsAreCheckableOrOpenADialogInTheViewMenu() {
+        let view = MenuModel.menus.first { $0.title == "View" }!
+        let items = flatten(view.entries)
+        for action in [AppAction.alwaysOnTop, .reopenLastFiles, .globalHotkey] {
+            #expect(items.first { $0.action == action }?.checkable == true, "\(action)")
+        }
+        let opacity = items.first { $0.action == .windowOpacity }
+        #expect(opacity?.title == "Window Opacity…")
+        #expect(opacity?.checkable == false)
+    }
+
+    @Test func theHotkeyItemSaysWhichKeysItUses() {
+        #expect(allItems.first { $0.action == .globalHotkey }?.title == "New Window Hotkey (⌃⌥N)")
+    }
 }

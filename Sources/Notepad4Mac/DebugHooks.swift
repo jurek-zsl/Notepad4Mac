@@ -10,9 +10,11 @@ import NotepadCore
 ///   NOTEPAD_MENUSNAP=<menu>:<png>         snapshot a dropdown; NOTEPAD_MENUSUB=1 steps into View > Skins
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
 ///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
+///   NOTEPAD_OPEN=/file.txt                open a file the way File > Open does (so .LOG stamping and recents apply)
+///   NOTEPAD_NOSESSION=1                   do not read or write the saved list of files to reopen at the next start
 ///   NOTEPAD_SNAPSHOTDELAY=<seconds>       wait this long before the snapshot (to change a skin file while the app runs)
 ///   NOTEPAD_PRINTPDF=/path.pdf            print the first window to a PDF without any panel, then quit
-///   NOTEPAD_PANELSNAP=/path.png           with NOTEPAD_ACTION=find|replace: render the Find panel to a PNG, then quit
+///   NOTEPAD_PANELSNAP=/path.png           with NOTEPAD_ACTION=find|replace|windowOpacity: render that panel to a PNG, then quit
 ///   NOTEPAD_DUMP=/path.txt                write "<title> | <dirty> | <text>" to a file and exit without any save prompt
 ///   NOTEPAD_RECOVERYDIR=/dir  NOTEPAD_RECOVERYDELAY=0.5   keep crash-recovery snapshots elsewhere / write them sooner
 enum DebugHooks {
@@ -36,6 +38,7 @@ enum DebugHooks {
         if let file = env["NOTEPAD_LOAD"], let text = try? String(contentsOfFile: file, encoding: .utf8) {
             controller.currentEditor?.load(text)
         }
+        if let file = env["NOTEPAD_OPEN"] { controller.documentIO.open(urls: [URL(fileURLWithPath: file)]) }
         if let typed = env["NOTEPAD_TYPE"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 controller.currentEditor?.textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -50,7 +53,7 @@ enum DebugHooks {
         }
         if let path = env["NOTEPAD_PANELSNAP"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-                let panel = FindReplacePanel.shared
+                let panel: NSPanel = env["NOTEPAD_ACTION"] == "windowOpacity" ? OpacityPanel.shared : FindReplacePanel.shared
                 panel.contentView?.layoutSubtreeIfNeeded()
                 if let view = panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                     view.cacheDisplay(in: view.bounds, to: rep)

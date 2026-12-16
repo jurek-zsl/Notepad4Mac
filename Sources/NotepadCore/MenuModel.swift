@@ -3,6 +3,7 @@ public enum AppAction: String, CaseIterable, Sendable {
     case undo, redo, cut, copy, paste, delete, find, findNext, replace, goTo, selectAll, timeDate
     case wordWrap, font
     case zoomIn, zoomOut, zoomReset, statusBar
+    case alwaysOnTop, windowOpacity, reopenLastFiles, globalHotkey
     case appearanceSystem, appearanceLight, appearanceDark
     case skinDefault, skinShowArt, skinInstall, skinOpenFolder
     case about
@@ -98,6 +99,12 @@ public enum MenuModel {
             item("Restore Default Zoom", .zoomReset, cmd("0")),
             .separator,
             item("Status Bar", .statusBar, checkable: true),
+            .separator,
+            item("Always on Top", .alwaysOnTop, checkable: true),
+            item("Window Opacity…", .windowOpacity),
+            .separator,
+            item("Reopen Last Files at Startup", .reopenLastFiles, checkable: true),
+            item("New Window Hotkey (⌃⌥N)", .globalHotkey, checkable: true),
             .separator,
             .submenu(title: "Appearance", entries: [
                 item("System", .appearanceSystem, checkable: true),

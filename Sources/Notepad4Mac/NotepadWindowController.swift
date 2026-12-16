@@ -92,6 +92,8 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
             window.setFrameAutosaveName("Main")
         }
         applyThemeToWindow()
+        applyWindowSettings()
+        NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { [weak self] _ in self?.applyWindowSettings() }
         NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.applyThemeToWindow()
             if self?.chosenFont == nil { self?.applyViewSettings() }   // a skin can supply the editor font
@@ -222,6 +224,12 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     @objc func changeFont(_ sender: NSFontManager?) {
         guard let manager = sender else { return }
         setFont(manager.convert(editorFont))
+    }
+
+    /// Always on top and the opacity slider apply to every window.
+    private func applyWindowSettings() {
+        window?.level = AppSettings.alwaysOnTop ? .floating : .normal
+        window?.alphaValue = CGFloat(AppSettings.windowOpacity)
     }
 
     func setWordWrap(_ on: Bool) { wordWrap = on; applyViewSettings() }

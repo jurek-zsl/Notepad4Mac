@@ -29,6 +29,7 @@ final class DocumentIO {
                 let decoded = TextCodec.decode(try Data(contentsOf: url))
                 let target = controller.isPristine ? controller : ((NSApp.delegate as? AppDelegate)?.newWindow() ?? controller)
                 target.load(decoded, from: url)
+                target.appendLogStampIfNeeded()
             } catch {
                 showError("Cannot open \(url.lastPathComponent)", error.localizedDescription)
             }
