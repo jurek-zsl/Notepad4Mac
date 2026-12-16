@@ -20,7 +20,8 @@ final class DropdownPanel: NSPanel {
                    backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false   // flat and hard-edged: the 1 pt border alone defines the menu
+        animationBehavior = .none
         level = .popUpMenu
         isReleasedWhenClosed = false
         acceptsMouseMovedEvents = true
@@ -123,28 +124,27 @@ private final class DropdownContentView: ThemedView {
             let r = row.rect
             switch row.entry {
             case .separator:
-                t.border.nsColor.setFill()
-                NSRect(x: 30, y: r.midY, width: r.width - 36, height: 1).fill()
+                Crisp.fill(NSRect(x: 30, y: r.midY.rounded(), width: r.width - 36, height: 1), t.border.nsColor)
             case let .item(title, action, shortcut, checkable):
                 let enabled = context.isEnabled(action)
-                if i == selected && enabled { t.hover.nsColor.setFill(); NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height).fill() }
+                if i == selected && enabled { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
                 draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: enabled, theme: t, alignRight: nil, height: r.height)
                 if let s = shortcut {
                     draw(text: s.displayText, at: NSPoint(x: r.width - Self.rightPad, y: r.minY), enabled: enabled, theme: t, alignRight: true, height: r.height)
                 }
                 if checkable && context.isChecked(action) {
-                    draw(text: "✓", at: NSPoint(x: 10, y: r.minY), enabled: enabled, theme: t, alignRight: nil, height: r.height)
+                    let c = t.menuText.nsColor.withAlphaComponent(enabled ? 1 : 0.4)
+                    let cy = (r.midY + 2).rounded()
+                    Crisp.diagonal(x: 9, y: cy - 2, dx: 1, dy: 1, steps: 2, c)        // short stroke down-right
+                    Crisp.diagonal(x: 11, y: cy, dx: 1, dy: -1, steps: 5, c)          // long stroke up-right
                 }
             case let .submenu(title, _):
-                if i == selected { t.hover.nsColor.setFill(); NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height).fill() }
+                if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
                 draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
-                draw(text: "›", at: NSPoint(x: r.width - 14, y: r.minY), enabled: true, theme: t, alignRight: true, height: r.height)
+                Crisp.triangle(cx: r.width - 12, cy: r.midY, direction: .right, depth: 4, t.menuText.nsColor)
             }
         }
-        t.border.nsColor.setStroke()
-        let border = NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5))
-        border.lineWidth = 1
-        border.stroke()
+        Crisp.outline(bounds, t.border.nsColor)
     }
 
     private func draw(text: String, at p: NSPoint, enabled: Bool, theme t: Theme, alignRight: Bool?, height: CGFloat) {

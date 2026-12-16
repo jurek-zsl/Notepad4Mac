@@ -29,6 +29,24 @@ enum DebugHooks {
                 NSLog("N4M action \(raw) returned")
             }
         }
+        if let spec = env["NOTEPAD_MENUSNAP"] {   // "<menuIndex>:<path.png>"
+            let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
+            if parts.count == 2, let index = Int(parts[0]) {
+                if env["NOTEPAD_WRAP"] != nil { controller.setWordWrap(true) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    controller.menuStrip.openForDebug(index)
+                    let opened = controller.menuStrip.openPanelForDebug
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        if let view = opened?.contentView,
+                           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                            view.cacheDisplay(in: view.bounds, to: rep)
+                            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[1]))
+                        }
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
+        }
         if env["NOTEPAD_WRAP"] != nil { controller.setWordWrap(true) }
         if env["NOTEPAD_STATUSBAR"] != nil { controller.setShowStatusBar(true) }
         guard let path = env["NOTEPAD_SNAPSHOT"] else { return }

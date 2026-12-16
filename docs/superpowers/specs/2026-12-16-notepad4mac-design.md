@@ -120,3 +120,5 @@ Pixel metrics and colours, class layout, the deployment target, how the dropdown
 ---
 
 **Update (2026-12-16, user request): tabs removed.** The title-bar tab strip, tab shortcuts (Ctrl+Tab, Cmd+1…9) and New Tab / Close Tab menu items are gone. One document per window; File > New (Cmd+N) opens a new window, Cmd+W closes the window, and the title bar reads `*name - Notepad4Mac` (`*` = unsaved). Opening a file reuses an empty untitled window, otherwise opens a new window, and an already-open file just comes forward.
+
+**Update (2026-12-16, user request): crisp, edgy rendering.** The look should be hard-edged like native Win10 Notepad, not smooth: all custom drawing is square-cornered, built from whole-point pixel runs with anti-aliasing off (caption glyphs, scroller arrows, menu check/arrow, app icon), 1 pt borders, no shadows on menus, no window animations. Text keeps normal macOS anti-aliasing. The system window frame itself (rounded corners) is macOS-drawn and unchanged.

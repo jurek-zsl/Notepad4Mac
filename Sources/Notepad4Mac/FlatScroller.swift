@@ -58,14 +58,12 @@ final class FlatScroller: NSScroller {
 
     override func draw(_ dirtyRect: NSRect) {
         let t = theme
-        t.scrollTrack.nsColor.setFill()
-        bounds.fill()
+        Crisp.fill(bounds, t.scrollTrack.nsColor)
         let arrowColor = t.arrow.nsColor.withAlphaComponent(canScroll ? 1 : 0.4)
         drawArrow(in: decrementRect, towardStart: true, color: arrowColor)
         drawArrow(in: incrementRect, towardStart: false, color: arrowColor)
         if canScroll {
-            ((hovered || draggingThumb) ? t.scrollThumbHover : t.scrollThumb).nsColor.setFill()
-            thumbRect.fill()
+            Crisp.fill(thumbRect, ((hovered || draggingThumb) ? t.scrollThumbHover : t.scrollThumb).nsColor)
         }
     }
 
@@ -75,19 +73,8 @@ final class FlatScroller: NSScroller {
     private var theme: Theme { AppearanceManager.shared.theme }
 
     private func drawArrow(in r: NSRect, towardStart: Bool, color: NSColor) {
-        let c = NSPoint(x: r.midX, y: r.midY)
-        let p = NSBezierPath()
-        let tip: CGFloat = towardStart ? -2 : 2
-        if vertical {
-            p.move(to: NSPoint(x: c.x - 3.5, y: c.y - tip)); p.line(to: NSPoint(x: c.x + 3.5, y: c.y - tip))
-            p.line(to: NSPoint(x: c.x, y: c.y + tip))
-        } else {
-            p.move(to: NSPoint(x: c.x - tip, y: c.y - 3.5)); p.line(to: NSPoint(x: c.x - tip, y: c.y + 3.5))
-            p.line(to: NSPoint(x: c.x + tip, y: c.y))
-        }
-        p.close()
-        color.setFill()
-        p.fill()
+        let dir: Crisp.Direction = vertical ? (towardStart ? .up : .down) : (towardStart ? .left : .right)
+        Crisp.triangle(cx: r.midX, cy: r.midY, direction: dir, depth: 4, color)
     }
 
     // MARK: hover

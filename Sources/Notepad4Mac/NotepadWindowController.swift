@@ -42,6 +42,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
             window.standardWindowButton($0)?.isHidden = true
         }
         window.collectionBehavior.insert(.fullScreenPrimary)
+        window.animationBehavior = .none   // Windows doesn't fade or zoom windows in
         window.minSize = NSSize(width: 360, height: 200)
 
         let root = ThemedView(background: { $0.page })

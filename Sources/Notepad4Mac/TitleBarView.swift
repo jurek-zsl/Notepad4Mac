@@ -49,16 +49,15 @@ final class TitleBarView: ThemedView {
         (title as NSString).draw(at: NSPoint(x: 34, y: (Self.height - size.height) / 2), withAttributes: attrs)
     }
 
-    /// Original small notepad drawing (paper, blue header band, ruled lines).
+    /// Original small notepad drawing (paper, blue header band, ruled lines), square and pixel-snapped.
     private func drawIcon(in r: NSRect) {
-        let paper = NSBezierPath(roundedRect: r.insetBy(dx: 1.5, dy: 0.5), xRadius: 1, yRadius: 1)
-        NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: 1).setFill(); paper.fill()
-        NSColor(srgbRed: 0.29, green: 0.45, blue: 0.65, alpha: 1).setStroke(); paper.lineWidth = 1; paper.stroke()
-        NSColor(srgbRed: 0.25, green: 0.53, blue: 0.80, alpha: 1).setFill()
-        NSRect(x: r.minX + 2, y: r.minY + 1, width: r.width - 4, height: 3.5).fill()
-        NSColor(srgbRed: 0.45, green: 0.58, blue: 0.75, alpha: 1).setFill()
+        let r = Crisp.snapped(r)
+        Crisp.fill(r.insetBy(dx: 1, dy: 0), NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: 1))
+        Crisp.outline(r.insetBy(dx: 1, dy: 0), NSColor(srgbRed: 0.29, green: 0.45, blue: 0.65, alpha: 1))
+        Crisp.fill(NSRect(x: r.minX + 2, y: r.minY + 1, width: r.width - 4, height: 4), NSColor(srgbRed: 0.25, green: 0.53, blue: 0.80, alpha: 1))
         for i in 0..<3 {
-            NSRect(x: r.minX + 4, y: r.minY + 7 + CGFloat(i) * 3, width: r.width - 8, height: 1).fill()
+            Crisp.fill(NSRect(x: r.minX + 4, y: r.minY + 7 + CGFloat(i) * 3, width: r.width - 8, height: 1),
+                       NSColor(srgbRed: 0.45, green: 0.58, blue: 0.75, alpha: 1))
         }
     }
 }

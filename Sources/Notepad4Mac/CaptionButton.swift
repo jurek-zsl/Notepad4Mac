@@ -44,21 +44,17 @@ final class CaptionButton: ThemedView {
         let t = theme
         let isClose = kind == .close
         if isHovered {
-            (isClose ? t.closeHover : t.hover).nsColor.setFill()
-            bounds.fill()
+            Crisp.fill(bounds, (isClose ? t.closeHover : t.hover).nsColor)
         }
-        (isHovered && isClose ? t.closeHoverGlyph : t.captionGlyph).nsColor.setStroke()
-        let path = NSBezierPath()
-        path.lineWidth = 1
+        let glyph = (isHovered && isClose ? t.closeHoverGlyph : t.captionGlyph).nsColor
         switch kind {
         case .minimize:
-            path.move(to: NSPoint(x: 18, y: 16.5)); path.line(to: NSPoint(x: 28, y: 16.5))
+            Crisp.fill(NSRect(x: 18, y: 16, width: 10, height: 1), glyph)
         case .zoom:
-            path.appendRect(NSRect(x: 18.5, y: 11.5, width: 9, height: 9))
+            Crisp.outline(NSRect(x: 18, y: 11, width: 10, height: 10), glyph)
         case .close:
-            path.move(to: NSPoint(x: 18, y: 11)); path.line(to: NSPoint(x: 28, y: 21))
-            path.move(to: NSPoint(x: 28, y: 11)); path.line(to: NSPoint(x: 18, y: 21))
+            Crisp.diagonal(x: 18, y: 11, dx: 1, dy: 1, steps: 10, glyph)
+            Crisp.diagonal(x: 28, y: 11, dx: -1, dy: 1, steps: 10, glyph)
         }
-        path.stroke()
     }
 }

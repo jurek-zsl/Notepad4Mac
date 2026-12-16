@@ -40,7 +40,7 @@ final class MenuStripView: ThemedView {
         let t = theme
         for i in menus.indices {
             let r = cellRect(i)
-            if i == openIndex || i == hoverIndex { t.hover.nsColor.setFill(); r.fill() }
+            if i == openIndex || i == hoverIndex { Crisp.fill(r, t.hover.nsColor) }
             let attrs: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: t.menuText.nsColor]
             let size = (menus[i].title as NSString).size(withAttributes: attrs)
             (menus[i].title as NSString).draw(at: NSPoint(x: r.minX + Self.hPad, y: r.minY + (r.height - size.height) / 2), withAttributes: attrs)
@@ -78,6 +78,10 @@ final class MenuStripView: ThemedView {
     }
 
     // MARK: opening and closing
+
+    /// Dev hook (DebugHooks): the currently open dropdown, if any.
+    var openPanelForDebug: DropdownPanel? { panel }
+    func openForDebug(_ i: Int) { open(i) }
 
     private func open(_ i: Int) {
         closeMenu()
