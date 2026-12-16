@@ -8,6 +8,8 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     let menuStrip = MenuStripView()
     private(set) lazy var documentIO = DocumentIO(controller: self)
     private let content = ThemedView(background: { $0.page })
+    private let leftEdge = SkinEdgeView()
+    private var contentLeading: NSLayoutConstraint!
     /// Container below the menu strip for the editor and status bar.
     var contentArea: NSView { content }
 
@@ -48,7 +50,8 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         let root = ThemedView(background: { $0.page })
         root.translatesAutoresizingMaskIntoConstraints = true   // the window sizes its content view
         window.contentView = root
-        [titleBar, menuStrip, content].forEach(root.addSubview)
+        [titleBar, menuStrip, content, leftEdge].forEach(root.addSubview)
+        contentLeading = content.leadingAnchor.constraint(equalTo: root.leadingAnchor)
         NSLayoutConstraint.activate([
             titleBar.topAnchor.constraint(equalTo: root.topAnchor),
             titleBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -58,7 +61,10 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
             menuStrip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             menuStrip.heightAnchor.constraint(equalToConstant: 20),
             content.topAnchor.constraint(equalTo: menuStrip.bottomAnchor),
-            content.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            contentLeading,
+            leftEdge.topAnchor.constraint(equalTo: menuStrip.bottomAnchor),
+            leftEdge.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            leftEdge.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             content.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
@@ -163,5 +169,9 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     private func applyThemeToWindow() {
         window?.backgroundColor = AppearanceManager.shared.theme.titleBar.nsColor
+        // A skin with a left-edge tile gets a 12 pt edge to the left of the editor and status bar.
+        let hasEdge = SkinStore.shared.art?.leftTile != nil
+        leftEdge.isHidden = !hasEdge
+        contentLeading.constant = hasEdge ? SkinEdgeView.width : 0
     }
 }

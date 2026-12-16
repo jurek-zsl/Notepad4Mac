@@ -65,7 +65,13 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         applyTheme()
     }
 
-    @objc private func themeChanged() { applyTheme() }
+    @objc private func themeChanged() {
+        applyTheme()
+        // Scroller thickness depends on the skin: let the scroll view lay its scrollers out again.
+        scrollView.tile()
+        scrollView.verticalScroller?.needsDisplay = true
+        scrollView.horizontalScroller?.needsDisplay = true
+    }
 
     private func applyTheme() {
         let t = AppearanceManager.shared.theme

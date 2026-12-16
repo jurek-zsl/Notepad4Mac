@@ -5,8 +5,8 @@ import NotepadCore
 /// Mouse handling is done here (arrows scroll a line, track clicks a page, thumb drags) by moving the
 /// enclosing scroll view's clip view directly, so it does not depend on NSScroller's action protocol.
 final class FlatScroller: NSScroller {
-    static let thickness: CGFloat = 17
-    private static let arrowLength: CGFloat = 17
+    /// 20 pt when the active skin supplies a right-edge tile (the track art), otherwise 17 pt.
+    static var thickness: CGFloat { SkinStore.shared.art?.rightTile != nil ? 20 : 17 }
     private static let minThumb: CGFloat = 24
     private static let lineStep: CGFloat = 16
 
@@ -38,11 +38,20 @@ final class FlatScroller: NSScroller {
 
     // MARK: geometry (all along the scroller's long axis; 0 = top or left)
 
+    /// With any skin active the scroller has no arrow buttons (Winamp's playlist has none).
+    private var isSkinned: Bool { SkinStore.shared.art != nil }
+    private var arrowLength: CGFloat { isSkinned ? 0 : 17 }
+    /// The skin's fixed-size handle sprite, for the vertical scroller only.
+    private var handleSprite: Sprite? {
+        guard vertical, let art = SkinStore.shared.art else { return nil }
+        return draggingThumb ? (art.scrollHandlePressed ?? art.scrollHandle) : art.scrollHandle
+    }
+
     private var length: CGFloat { vertical ? bounds.height : bounds.width }
-    private var slotLength: CGFloat { max(0, length - 2 * Self.arrowLength) }
+    private var slotLength: CGFloat { max(0, length - 2 * arrowLength) }
     private var canScroll: Bool { knobProportion > 0 && knobProportion < 1 && slotLength > Self.minThumb }
-    private var thumbLength: CGFloat { max(Self.minThumb, slotLength * knobProportion) }
-    private var thumbStart: CGFloat { Self.arrowLength + (slotLength - thumbLength) * CGFloat(doubleValue) }
+    private var thumbLength: CGFloat { handleSprite?.size.height ?? max(Self.minThumb, slotLength * knobProportion) }
+    private var thumbStart: CGFloat { arrowLength + (slotLength - thumbLength) * CGFloat(doubleValue) }
 
     private func rect(along start: CGFloat, length len: CGFloat, inset: CGFloat = 0) -> NSRect {
         vertical
@@ -51,13 +60,27 @@ final class FlatScroller: NSScroller {
     }
 
     var thumbRect: NSRect { rect(along: thumbStart, length: thumbLength, inset: 3) }
-    private var decrementRect: NSRect { rect(along: 0, length: Self.arrowLength) }
-    private var incrementRect: NSRect { rect(along: length - Self.arrowLength, length: Self.arrowLength) }
+    private var decrementRect: NSRect { rect(along: 0, length: arrowLength) }
+    private var incrementRect: NSRect { rect(along: length - arrowLength, length: arrowLength) }
 
     // MARK: drawing
 
     override func draw(_ dirtyRect: NSRect) {
         let t = theme
+        if isSkinned {
+            if vertical, let tile = SkinStore.shared.art?.rightTile {
+                Crisp.tile(tile, in: bounds, axis: .vertical)
+            } else {
+                Crisp.fill(bounds, t.scrollTrack.nsColor)
+            }
+            guard canScroll else { return }
+            if let handle = handleSprite {
+                Crisp.sprite(handle, at: NSPoint(x: ((bounds.width - handle.size.width) / 2).rounded(.down), y: thumbStart))
+            } else {
+                Crisp.fill(thumbRect, ((hovered || draggingThumb) ? t.scrollThumbHover : t.scrollThumb).nsColor)
+            }
+            return
+        }
         Crisp.fill(bounds, t.scrollTrack.nsColor)
         let arrowColor = t.arrow.nsColor.withAlphaComponent(canScroll ? 1 : 0.4)
         drawArrow(in: decrementRect, towardStart: true, color: arrowColor)
@@ -99,9 +122,10 @@ final class FlatScroller: NSScroller {
     }
 
     private func zone(at a: CGFloat) -> Zone {
-        if a < Self.arrowLength { return .decrementArrow }
-        if a >= length - Self.arrowLength { return .incrementArrow }
-        if a >= thumbStart && a <= thumbStart + thumbLength { return .thumb }
+        if a < arrowLength { return .decrementArrow }
+        if a >= length - arrowLength { return .incrementArrow }
+        let grow: CGFloat = handleSprite == nil ? 0 : 2   // a thin sprite handle gets a slightly larger hit area
+        if a >= thumbStart - grow && a <= thumbStart + thumbLength + grow { return .thumb }
         return a < thumbStart ? .pageBefore : .pageAfter
     }
 
@@ -131,7 +155,7 @@ final class FlatScroller: NSScroller {
     override func mouseDragged(with event: NSEvent) {
         trackedAxis = axisPosition(of: event)
         guard draggingThumb, slotLength > thumbLength else { return }
-        let fraction = (axisPosition(of: event) - dragOffset - Self.arrowLength) / (slotLength - thumbLength)
+        let fraction = (axisPosition(of: event) - dragOffset - arrowLength) / (slotLength - thumbLength)
         scroll(toFraction: min(max(fraction, 0), 1))
     }
 
