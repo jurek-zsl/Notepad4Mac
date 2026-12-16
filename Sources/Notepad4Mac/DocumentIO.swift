@@ -60,11 +60,7 @@ final class DocumentIO {
     private func write(_ tab: TabItem, to url: URL) -> Bool {
         let encoded = TextCodec.encode(controller.editor.text, format: tab.format)
         do {
-            let fm = FileManager.default
-            if fm.fileExists(atPath: url.path), !fm.isWritableFile(atPath: url.path) {
-                throw CocoaError(.fileWriteNoPermission)
-            }
-            try encoded.data.write(to: url, options: .atomic)
+            try FileWriter.write(encoded.data, to: url)
         } catch {
             showError("Cannot save \(url.lastPathComponent)", error.localizedDescription)
             return false
