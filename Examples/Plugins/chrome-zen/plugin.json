@@ -1,0 +1,12 @@
+{
+  "id": "dev.example.chrome-zen",
+  "name": "Zen Window",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Notepad4Mac",
+  "description": "Uses the real macOS title bar, hides the menu strip (the menu bar at the top of the screen still works) and moves the status bar to the top.",
+  "permissions": ["window"],
+  "contributes": {
+    "chrome": { "titleBar": "native", "menuStrip": "hidden", "statusBar": "top" }
+  }
+}

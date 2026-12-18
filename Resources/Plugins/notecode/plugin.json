@@ -1,0 +1,334 @@
+{
+  "id": "dev.notepad4mac.notecode",
+  "name": "NoteCode",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Notepad4Mac",
+  "description": "Turns Notepad4Mac into a code editor: folder explorer, tabs, line numbers, syntax colours, quick open, command palette, find in files, a task runner and Dark+/Light+ themes.",
+  "main": "main.js",
+  "tabs": true,
+  "fileScope": "workspace",
+  "permissions": [
+    "window",
+    "files:read",
+    "files:write",
+    "process",
+    "keys:override"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "notecode.openFolder",
+        "title": "Open Folder…"
+      },
+      {
+        "id": "notecode.newFile",
+        "title": "New File…"
+      },
+      {
+        "id": "notecode.newFolder",
+        "title": "New Folder…"
+      },
+      {
+        "id": "notecode.refresh",
+        "title": "Refresh Explorer"
+      },
+      {
+        "id": "notecode.toggleSidebar",
+        "title": "Toggle Sidebar"
+      },
+      {
+        "id": "notecode.togglePanel",
+        "title": "Toggle Bottom Panel"
+      },
+      {
+        "id": "notecode.quickOpen",
+        "title": "Go to File…"
+      },
+      {
+        "id": "notecode.commandPalette",
+        "title": "Command Palette…"
+      },
+      {
+        "id": "notecode.findInFiles",
+        "title": "Find in Files"
+      },
+      {
+        "id": "notecode.gotoLine",
+        "title": "Go to Line…"
+      },
+      {
+        "id": "notecode.runTask",
+        "title": "Run Task…"
+      },
+      {
+        "id": "notecode.runCommand",
+        "title": "Run Command…"
+      },
+      {
+        "id": "notecode.toggleComment",
+        "title": "Toggle Line Comment"
+      },
+      {
+        "id": "notecode.indent",
+        "title": "Indent Lines"
+      },
+      {
+        "id": "notecode.outdent",
+        "title": "Outdent Lines"
+      },
+      {
+        "id": "notecode.duplicateLine",
+        "title": "Duplicate Line"
+      },
+      {
+        "id": "notecode.moveLineUp",
+        "title": "Move Line Up"
+      },
+      {
+        "id": "notecode.moveLineDown",
+        "title": "Move Line Down"
+      },
+      {
+        "id": "notecode.newTab",
+        "title": "New Tab"
+      },
+      {
+        "id": "notecode.closeTab",
+        "title": "Close Tab"
+      },
+      {
+        "id": "notecode.nextTab",
+        "title": "Next Tab"
+      },
+      {
+        "id": "notecode.previousTab",
+        "title": "Previous Tab"
+      },
+      {
+        "id": "notecode.save",
+        "title": "Save"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "notecode.quickOpen",
+        "key": "cmd+p"
+      },
+      {
+        "command": "notecode.commandPalette",
+        "key": "cmd+shift+p"
+      },
+      {
+        "command": "notecode.findInFiles",
+        "key": "cmd+shift+f"
+      },
+      {
+        "command": "notecode.toggleSidebar",
+        "key": "cmd+b"
+      },
+      {
+        "command": "notecode.togglePanel",
+        "key": "cmd+j"
+      },
+      {
+        "command": "notecode.gotoLine",
+        "key": "ctrl+g",
+        "when": "editorFocus"
+      },
+      {
+        "command": "notecode.toggleComment",
+        "key": "cmd+/",
+        "when": "editorFocus"
+      },
+      {
+        "command": "notecode.indent",
+        "key": "cmd+]",
+        "when": "editorFocus"
+      },
+      {
+        "command": "notecode.outdent",
+        "key": "cmd+[",
+        "when": "editorFocus"
+      },
+      {
+        "command": "notecode.duplicateLine",
+        "key": "alt+shift+down",
+        "when": "editorFocus"
+      },
+      {
+        "command": "notecode.moveLineUp",
+        "key": "alt+up",
+        "when": "editorFocus"
+      },
+      {
+        "command": "notecode.moveLineDown",
+        "key": "alt+down",
+        "when": "editorFocus"
+      },
+      {
+        "command": "notecode.nextTab",
+        "key": "ctrl+tab"
+      },
+      {
+        "command": "notecode.previousTab",
+        "key": "ctrl+shift+tab"
+      },
+      {
+        "command": "notecode.newTab",
+        "key": "cmd+t"
+      },
+      {
+        "command": "notecode.openFolder",
+        "key": "cmd+alt+o"
+      },
+      {
+        "command": "notecode.newFile",
+        "key": "cmd+alt+n"
+      },
+      {
+        "command": "notecode.runTask",
+        "key": "cmd+shift+r"
+      }
+    ],
+    "menus": {
+      "File": [
+        {
+          "command": "notecode.openFolder",
+          "separatorBefore": true
+        },
+        {
+          "command": "notecode.newFile"
+        },
+        {
+          "command": "notecode.newFolder"
+        }
+      ],
+      "Edit": [
+        {
+          "command": "notecode.toggleComment",
+          "separatorBefore": true
+        },
+        {
+          "command": "notecode.indent"
+        },
+        {
+          "command": "notecode.outdent"
+        },
+        {
+          "command": "notecode.duplicateLine"
+        },
+        {
+          "command": "notecode.moveLineUp"
+        },
+        {
+          "command": "notecode.moveLineDown"
+        }
+      ],
+      "Go": [
+        {
+          "command": "notecode.quickOpen"
+        },
+        {
+          "command": "notecode.commandPalette"
+        },
+        {
+          "command": "notecode.gotoLine"
+        },
+        {
+          "command": "notecode.findInFiles"
+        },
+        {
+          "command": "notecode.nextTab"
+        },
+        {
+          "command": "notecode.previousTab"
+        }
+      ],
+      "Run": [
+        {
+          "command": "notecode.runTask"
+        },
+        {
+          "command": "notecode.runCommand"
+        }
+      ],
+      "View": [
+        {
+          "command": "notecode.toggleSidebar",
+          "separatorBefore": true
+        },
+        {
+          "command": "notecode.togglePanel"
+        },
+        {
+          "command": "notecode.refresh"
+        }
+      ]
+    },
+    "statusItems": [
+      {
+        "id": "notecode.language",
+        "align": "right"
+      },
+      {
+        "id": "notecode.indent",
+        "align": "right"
+      }
+    ],
+    "settings": {
+      "tabSize": {
+        "type": "number",
+        "default": 4,
+        "label": "Tab size (spaces per indent level)"
+      },
+      "insertSpaces": {
+        "type": "boolean",
+        "default": true,
+        "label": "Indent with spaces instead of tabs"
+      },
+      "fontName": {
+        "type": "string",
+        "default": "Menlo",
+        "label": "Editor font"
+      },
+      "fontSize": {
+        "type": "number",
+        "default": 13,
+        "label": "Editor font size"
+      },
+      "theme": {
+        "type": "string",
+        "default": "dark-plus",
+        "label": "Theme: dark-plus, light-plus, or none to keep the app's own"
+      },
+      "excludeGlobs": {
+        "type": "string",
+        "default": ".git,node_modules,.DS_Store,.build,build,dist,*.o,*.class,*.pyc",
+        "label": "Hidden from the explorer and searches (comma separated, * and ? allowed)"
+      },
+      "tasks": {
+        "type": "string",
+        "default": "Build = swift build\nTest = swift test\nGit status = git status -sb",
+        "label": "Tasks for Run > Run Task, one per line as: Name = command"
+      }
+    },
+    "themes": [
+      {
+        "id": "dark-plus",
+        "label": "NoteCode Dark+",
+        "file": "themes/dark-plus.json"
+      },
+      {
+        "id": "light-plus",
+        "label": "NoteCode Light+",
+        "file": "themes/light-plus.json"
+      }
+    ],
+    "chrome": {
+      "titleBar": "native",
+      "menuStrip": "hidden",
+      "statusBar": "bottom"
+    }
+  }
+}

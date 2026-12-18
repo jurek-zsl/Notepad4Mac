@@ -1,0 +1,54 @@
+{
+ "language": "yaml",
+ "name": "YAML",
+ "extensions": [
+  "yml",
+  "yaml"
+ ],
+ "rules": [
+  {
+   "match": "(?<!\\S)#.*$",
+   "scope": "comment"
+  },
+  {
+   "match": "^(?:---|\\.\\.\\.)(?=\\s|$)",
+   "scope": "keyword"
+  },
+  {
+   "match": "\"(?:\\\\.|[^\"\\\\])*\"",
+   "scope": "string"
+  },
+  {
+   "match": "'(?:[^']|'')*'",
+   "scope": "string"
+  },
+  {
+   "match": "^\\s*(?:-\\s+)?[^\\s#:][^#:]*?(?=:(?:\\s|$))",
+   "scope": "attribute"
+  },
+  {
+   "match": "[&*][\\w-]+",
+   "scope": "constant"
+  },
+  {
+   "match": "!\\S*",
+   "scope": "type"
+  },
+  {
+   "keywords": [
+    "true",
+    "false",
+    "null",
+    "yes",
+    "no",
+    "on",
+    "off"
+   ],
+   "scope": "constant"
+  },
+  {
+   "match": "(?<![\\w.-])-?\\d+(?:\\.\\d+)?(?![\\w.-])",
+   "scope": "number"
+  }
+ ]
+}

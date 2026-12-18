@@ -3,12 +3,22 @@ import NotepadCore
 
 /// One editor per tab: a scroll view with a plain-text, TextKit 1 text view (chosen for predictable
 /// large-file performance), so text, undo history, scroll position and selection are per tab.
-final class EditorViewController: NSViewController, NSTextViewDelegate {
+final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextStorageDelegate {
     let tabID: UUID
     let scrollView = FlatScrollView()
     let textView: NSTextView
     var onTextChange: (() -> Void)?
     var onSelectionChange: (() -> Void)?
+    /// (start, removed, inserted) in UTF-16 units for every edit the user or a plugin makes; not called while a file loads.
+    var onEdit: ((Int, Int, Int) -> Void)?
+    private(set) lazy var decorations = DecorationController(textView: textView)
+    private(set) lazy var gutter = GutterRuler(scrollView: scrollView, textView: textView)
+    private var matchesBrackets = false
+    private(set) lazy var syntax = SyntaxHighlighter(textView: textView, decorations: decorations)
+    /// The extension of the open file ("" for an untitled document); the language follows it while highlighting is on.
+    var fileExtension = "" { didSet { if oldValue != fileExtension { updateSyntax() } } }
+    /// nil: by file extension. `.some(nil)`: no colouring. `.some(id)`: that language, whatever the extension.
+    private var languageOverride: String??
     private var isLoading = false
     private var wrapEnabled = false
 
@@ -20,6 +30,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         super.init(nibName: nil, bundle: nil)
         configure()
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: .themeDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(pluginEditorStateChanged(_:)), name: .pluginEditorStateDidChange, object: nil)
+        textView.textStorage?.delegate = self
+        scrollView.verticalRulerView = gutter
+        applyPluginEditorState()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -71,6 +85,72 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     @objc private func visibleAreaChanged() {
         if SkinStore.shared.showsArt, SkinStore.shared.hasBackdropArt { textView.needsDisplay = true }
+        decorations.scheduleApply()
+        syntax.schedule()
+    }
+
+    // MARK: plugin editor state (options, decorations, gutter)
+
+    @objc private func pluginEditorStateChanged(_ note: Notification) {
+        if let plugin = note.userInfo?["plugin"] as? String {
+            decorations.removeLayers(withPrefix: plugin + "/")
+            gutter.removeMarks(withPrefix: plugin + "/")
+        }
+        applyPluginEditorState()
+    }
+
+    private func applyPluginEditorState() {
+        defer { updateSyntax() }
+        let manager = PluginManager.shared
+        gutter.showsNumbers = manager.isOn(.lineNumbers)
+        gutter.highlightsCurrentLine = manager.isOn(.highlightCurrentLine)
+        gutter.refresh()
+        matchesBrackets = manager.isOn(.matchBrackets)
+        if let art = textView as? ArtTextView {
+            art.highlightsCurrentLine = manager.isOn(.highlightCurrentLine)
+            art.autoIndent = manager.isOn(.autoIndent)
+            art.autoCloseBrackets = manager.isOn(.autoCloseBrackets)
+        }
+        updateBracketMatch()
+        updateSyntax()
+    }
+
+    /// `n4m.editor.setLanguage`: a language id, "auto" (by file extension) or nil (no colours).
+    func setLanguage(_ language: String??) {
+        languageOverride = language
+        updateSyntax()
+    }
+
+    var currentLanguage: String? { syntax.grammar?.language }
+
+    private func updateSyntax() {
+        let registry = GrammarStore.shared.registry
+        let grammar: SyntaxGrammar?
+        switch languageOverride {
+        case .none: grammar = PluginManager.shared.isOn(.syntaxHighlighting) ? registry.grammar(forExtension: fileExtension) : nil
+        case .some(.none): grammar = nil
+        case let .some(.some(id)): grammar = registry.grammar(forLanguage: id)
+        }
+        syntax.setGrammar(grammar)
+    }
+
+    private func updateBracketMatch() {
+        let selection = textView.selectedRange()
+        guard matchesBrackets, selection.length == 0 else { decorations.removeLayer("~brackets"); return }
+        let ns = textView.string as NSString
+        guard let (a, b) = BracketMatcher.match(length: ns.length, caret: selection.location, unit: { ns.character(at: $0) }) else {
+            decorations.removeLayer("~brackets"); return
+        }
+        let t = AppearanceManager.shared.theme, x = AppearanceManager.shared.extras
+        decorations.setLayer("~brackets", ranges: [a..<(a + 1), b..<(b + 1)], attributes: [.backgroundColor: (x.bracketMatch ?? t.selection).nsColor])
+    }
+
+    func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
+        guard editedMask.contains(.editedCharacters), !isLoading else { return }
+        let removed = editedRange.length - delta
+        decorations.textEdited(editedRange.location..<(editedRange.location + removed), newLength: editedRange.length)
+        syntax.textEdited(at: editedRange.location)
+        onEdit?(editedRange.location, removed, editedRange.length)
     }
 
     @objc private func themeChanged() {
@@ -79,6 +159,9 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         scrollView.tile()
         scrollView.verticalScroller?.needsDisplay = true
         scrollView.horizontalScroller?.needsDisplay = true
+        gutter.needsDisplay = true
+        updateBracketMatch()
+        syntax.themeChanged()
     }
 
     private func applyTheme() {
@@ -97,6 +180,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
     func load(_ text: String) {
         isLoading = true
         textView.string = text
+        decorations.textReplaced()
+        gutter.textChanged()
+        syntax.reset()
+        syntax.schedule()
         textView.undoManager?.removeAllActions()
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         applyTheme()
@@ -143,6 +230,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
+        updateBracketMatch()
+        if textView is ArtTextView, PluginManager.shared.isOn(.highlightCurrentLine) { textView.needsDisplay = true }
         onSelectionChange?()
     }
 }

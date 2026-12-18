@@ -1,0 +1,30 @@
+{
+ "language": "diff",
+ "name": "Diff",
+ "extensions": [
+  "diff",
+  "patch"
+ ],
+ "rules": [
+  {
+   "match": "^(?:diff|index|new file|deleted file|similarity|rename|old mode|new mode)\\b.*$",
+   "scope": "keyword"
+  },
+  {
+   "match": "^(?:\\+\\+\\+|---)\\s.*$",
+   "scope": "keyword"
+  },
+  {
+   "match": "^@@.*$",
+   "scope": "heading"
+  },
+  {
+   "match": "^\\+.*$",
+   "scope": "inserted"
+  },
+  {
+   "match": "^-.*$",
+   "scope": "deleted"
+  }
+ ]
+}

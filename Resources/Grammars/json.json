@@ -1,0 +1,40 @@
+{
+ "language": "json",
+ "name": "JSON",
+ "extensions": [
+  "json",
+  "jsonc",
+  "geojson"
+ ],
+ "rules": [
+  {
+   "match": "//.*$",
+   "scope": "comment"
+  },
+  {
+   "begin": "/\\*",
+   "end": "\\*/",
+   "scope": "comment"
+  },
+  {
+   "match": "\"(?:\\\\.|[^\"\\\\])*\"(?=\\s*:)",
+   "scope": "variable"
+  },
+  {
+   "match": "\"(?:\\\\.|[^\"\\\\])*\"",
+   "scope": "string"
+  },
+  {
+   "match": "-?\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b",
+   "scope": "number"
+  },
+  {
+   "keywords": [
+    "true",
+    "false",
+    "null"
+   ],
+   "scope": "constant"
+  }
+ ]
+}

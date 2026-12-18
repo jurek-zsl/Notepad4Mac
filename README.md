@@ -32,12 +32,12 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
 | **Small** | The universal `.app` (Apple Silicon and Intel, icon and six skins included) is about 1.5 MB; the `.dmg` download is about 1 MB. |
 | **Native** | Pure AppKit and Swift. No SwiftUI, no web view, no third-party packages. Only Apple frameworks. |
 | **Crisp** | The frame, menus, scroll bars and caption buttons are drawn by the app on whole pixels with anti-aliasing off, so edges stay hard like the original. Text keeps normal macOS rendering. |
-| **Private** | No network access, no telemetry, no accounts. Crash-recovery text stays in a folder only you can read. |
+| **Private** | The app itself makes no network connections, and has no telemetry and no accounts. (A plugin can reach only the hosts it names, and only if you turned it on.) Crash-recovery text stays in a folder only you can read. |
 
 ## Features
 
 - **Windows-style window:** custom title bar with minimise, maximise and close buttons, in-window menu strip
-  (File, Edit, Format, View, Help), flat dropdown menus and flat scroll bars. One document per window.
+  (File, Edit, Format, View, Plugins, Help), flat dropdown menus and flat scroll bars. One document per window.
 - **Editing:** undo and redo, Find, Find Next, Replace, Go To line, Time/Date (F5), word wrap, font picker, zoom
   (10 to 500 %), and an optional status bar with line and column, zoom, line endings and encoding.
 - **Files that behave:** reads and writes UTF-8 (with or without BOM), UTF-16 LE/BE and Mac OS Roman, and keeps a
@@ -59,6 +59,10 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
 - **`.LOG` files:** like Notepad, a file whose first line is `.LOG` gets the time and date added at its end each
   time you open it.
 - **Light and dark:** follows macOS, or force either one from View > Appearance.
+- **Plugins:** small JavaScript programs that add commands, menu items, shortcuts and status bar items, run programs,
+  read files and react to your text, and can reshape the window: sidebars, tabs, themes, a different title bar.
+  Off until you turn them on, with the permissions each one asks for shown first. **NoteCode** is a bundled plugin
+  that turns the app into a VSCode-style code editor. See [Plugins](#plugins).
 - **Skins:** load real Winamp `.wsz` skins, or the app's own `.npsz` format, which adds pictures drawn for this app.
   Six original skins are included, and hovering one in the menu previews it. See [Skins](#skins).
 
@@ -138,6 +142,61 @@ Want to make one? [docs/making-skins.md](docs/making-skins.md) lists every file,
 `Scripts/pack-skin.sh my-skin --watch` packs a folder into an `.npsz` and reinstalls it on every save, and the app
 reloads the skin it is showing, so you see each edit straight away.
 
+## Plugins
+
+Plugins let anyone change what Notepad4Mac does without touching the app. A plugin is a folder (or a single
+`.n4mplugin` file) with a `plugin.json` that says what it adds, and optionally a JavaScript file with the behaviour.
+They run on JavaScriptCore, which is part of macOS, so the app stays the same size, and no engine is started unless a
+plugin that needs one is turned on.
+
+- **NoteCode:** a code editor in the box: turn it on in *Plugins > Manage Plugins…* and the window gets an
+  Explorer, Search and Run panel, tabs, line numbers, syntax colours for 20 languages, bracket matching, auto-indent,
+  ⌘P, ⇧⌘P, ⇧⌘F, ⌘/ and the Dark+ and Light+ themes. It is made only from the public plugin API and can only touch
+  the folders you open for it.
+
+  ![NoteCode, dark](docs/images/notecode-dark.png)
+  ![NoteCode, light](docs/images/notecode-light.png)
+
+- **Download and try:** the [`Plugins/`](Plugins) folder has ready-to-install `.n4mplugin` files: NoteCode, a
+  midnight theme, a zen window, a word-goal counter and two small demos. Its [README](Plugins/README.md) says what
+  each one does and asks for.
+- **Install:** *Plugins > Install Plugin…* (a `.n4mplugin` or a folder), or drop a folder into
+  *Plugins > Open Plugins Folder*. Then *Plugins > Manage Plugins…* and tick it.
+- **Trust:** a plugin is a program. Turning one on shows what it asks for (read files, write files, run programs,
+  reach named internet hosts, replace shortcuts…) and it gets nothing else. A plugin that later asks for more is off
+  until you accept again. A plugin that hangs or loops is switched off automatically and the editor never waits for
+  it. Start with `NOTEPAD_NOPLUGINS=1` to run with none.
+- **Your own:**
+
+```js
+// ~/Library/Application Support/Notepad4Mac/Plugins/hello/main.js
+n4m.commands.register('hello.say', () => n4m.ui.toast('Hello from my plugin'));
+```
+
+with a three-line `plugin.json` that declares the command. The [plugin guide](docs/making-plugins.md) has the whole
+manifest, every permission and the JavaScript API, and how to share a plugin; [`Examples/Plugins/`](Examples/Plugins)
+has working plugins;
+`Scripts/pack-plugin.sh my-plugin/ --watch` checks, packs and reinstalls a plugin each time you save.
+
+What the API covers today:
+
+| | |
+|---|---|
+| Commands and keys | Commands, menu items in any menu (new menus too), shortcuts with `when` conditions |
+| Editor | Read and change the text and the selection, with undo, in UTF-16 offsets |
+| Interface | Status bar items, toasts, prompts, confirms, a fuzzy quick-pick list |
+| Layout | Sidebars, an activity bar and bottom and right panels drawn from a small view tree (text, lists, trees, inputs, buttons, tabs, even a web view), plus an optional tab strip for several documents per window |
+| Editor | Line numbers and gutter marks, decorations, current-line and bracket highlight, auto-indent and auto-close, syntax colours from JSON grammars (20 included) |
+| Looks | Colour themes with fonts and syntax colours, and window chrome: native or hidden title bar, no menu strip, status bar on top, borderless |
+| Settings | A settings form drawn from `plugin.json`, per-plugin storage |
+| System (permission needed) | Files (optionally only in folders you open for the plugin), programs, `https` to named hosts, the clipboard |
+
+Ideas that fit the API: a Zen writing mode (hidden chrome, wide margins, typewriter font), a Markdown notebook with a
+file tree and live outline, a log viewer that colours levels and tails a file, a Git panel (`process`), a JSON or CSV
+inspector in the sidebar, a retro-terminal look, a word or reading-time counter, snippets, a Markdown preview command, "open in my other
+editor", Git status in the status bar, a pomodoro timer, a translate-selection command (`network`), a notes-to-Notion
+sync, a daily-journal file creator, format-on-save by running `prettier` (`process`).
+
 ## Development
 
 ```bash
@@ -150,12 +209,17 @@ Scripts/release.sh        # signed, notarized .dmg (needs a Developer ID certifi
 ```
 Sources/NotepadCore/    UI-free logic: text codec, find engine, file writer, menu model, theme,
                         zip reader, the skin pipeline and crash-recovery storage. Unit tested.
+Sources/NotepadCore/Plugins/  Plugin manifest, packages, consent, key bindings and the JavaScript runtime.
 Sources/Notepad4Mac/    AppKit app: windows, drawn controls, menus, skin rendering.
+Sources/Notepad4Mac/Plugins/  The plugin manager, its windows and the bridge from JavaScript to the app.
 Tests/NotepadCoreTests/ Swift Testing suites for the core.
-Resources/              App icon, the six bundled skins (.npsz) and the notepad4mac launcher.
+Resources/              App icon, the six bundled skins (.npsz), the notepad4mac launcher, Grammars/ (syntax
+                        colours) and Plugins/ (NoteCode).
+Plugins/                Packed .n4mplugin downloads of NoteCode and the examples (Scripts/build-plugin-downloads.sh).
 Scripts/                build-app.sh, release.sh, plus make-icon.swift and make-skins.swift, which generate the icon and
                         the original skins from code.
-docs/                   Skin-making guide and the design notes.
+Examples/Plugins/       Small working plugins.
+docs/                   Skin-making and plugin-making guides and the design notes.
 ```
 
 The icon and the skins are generated by the scripts in `Scripts/`, so they can be tweaked and rebuilt without any

@@ -1,0 +1,76 @@
+{
+ "language": "shell",
+ "name": "Shell",
+ "extensions": [
+  "sh",
+  "bash",
+  "zsh",
+  "ksh"
+ ],
+ "rules": [
+  {
+   "match": "(?<![$\\w])#.*$",
+   "scope": "comment"
+  },
+  {
+   "match": "\"(?:\\\\.|[^\"\\\\])*\"",
+   "scope": "string"
+  },
+  {
+   "match": "'[^']*'",
+   "scope": "string"
+  },
+  {
+   "match": "\\$(?:\\{[^}]*\\}|\\(\\(?|\\w+|[@*#?$!-])",
+   "scope": "variable"
+  },
+  {
+   "keywords": [
+    "if",
+    "then",
+    "else",
+    "elif",
+    "fi",
+    "for",
+    "while",
+    "until",
+    "do",
+    "done",
+    "case",
+    "esac",
+    "in",
+    "function",
+    "select",
+    "return",
+    "exit",
+    "break",
+    "continue",
+    "local",
+    "export",
+    "readonly",
+    "declare",
+    "source",
+    "alias",
+    "unset",
+    "set",
+    "shift",
+    "trap",
+    "eval",
+    "exec"
+   ],
+   "scope": "keyword"
+  },
+  {
+   "match": "\\b\\w[\\w-]*(?=\\s*\\(\\)\\s*\\{)",
+   "scope": "function"
+  },
+  {
+   "match": "\\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\b",
+   "scope": "number"
+  },
+  {
+   "match": "(?<![\\w-])--?[A-Za-z][\\w-]*",
+   "scope": "attribute"
+  }
+ ]
+}

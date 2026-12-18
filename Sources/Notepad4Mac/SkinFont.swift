@@ -13,6 +13,8 @@ enum SkinFont {
         let spec = Self.spec
         let points = spec.interfaceSize.map(CGFloat.init) ?? size
         if let name = spec.interfaceName, let font = installed(name, size: points) { return font }
+        // A plugin theme's font, unless a skin set its own size (a skin without a font name still rules the sizes).
+        if spec.interfaceSize == nil, let name = AppearanceManager.shared.extras.uiFont, let font = installed(name, size: points) { return font }
         return .systemFont(ofSize: points)
     }
 

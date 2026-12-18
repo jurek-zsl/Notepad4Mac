@@ -1,0 +1,14 @@
+{
+  "id": "dev.example.hello-command",
+  "name": "Hello Command",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Notepad4Mac",
+  "description": "The smallest useful plugin: one command, one menu item, one shortcut.",
+  "main": "main.js",
+  "contributes": {
+    "commands": [{ "id": "hello.say", "title": "Say Hello" }],
+    "keybindings": [{ "command": "hello.say", "key": "cmd+shift+h" }],
+    "menus": { "Plugins": [{ "command": "hello.say", "separatorBefore": true }] }
+  }
+}

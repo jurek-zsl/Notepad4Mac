@@ -9,7 +9,11 @@ struct MenuContext {
     let selectSkin: (String) -> Void
     /// Hovering a skin row previews it; nil ends the preview.
     let previewSkin: (String?) -> Void
+    let isThemeSelected: (String?) -> Bool
+    let selectTheme: (String) -> Void
     let openRecent: (String) -> Void
+    /// Runs a plugin's command by id.
+    let runCommand: (String) -> Void
 }
 
 /// A Windows-style dropdown: borderless, non-activating (the editor keeps keyboard focus), themed.
@@ -106,7 +110,10 @@ private final class DropdownContentView: ThemedView {
                 maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
                 if let s = shortcut { maxShortcut = max(maxShortcut, (s.displayText as NSString).size(withAttributes: attrs).width) }
             case let .submenu(title, _): maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width + 10)
-            case let .skin(_, title), let .recent(_, title): maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
+            case let .command(_, title, shortcut):
+                maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
+                if let s = shortcut { maxShortcut = max(maxShortcut, (s.displayText as NSString).size(withAttributes: attrs).width) }
+            case let .skin(_, title), let .recent(_, title), let .theme(_, title): maxTitle = max(maxTitle, (title as NSString).size(withAttributes: attrs).width)
             case .separator: break
             }
         }
@@ -139,10 +146,18 @@ private final class DropdownContentView: ThemedView {
                     draw(text: s.displayText, at: NSPoint(x: r.width - Self.rightPad, y: r.minY), enabled: enabled, theme: t, alignRight: true, height: r.height)
                 }
                 if checkable && context.isChecked(action) { drawCheck(in: r, color: t.menuText.nsColor.withAlphaComponent(enabled ? 1 : 0.4)) }
+            case let .command(_, title, shortcut):
+                if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
+                draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
+                if let s = shortcut { draw(text: s.displayText, at: NSPoint(x: r.width - Self.rightPad, y: r.minY), enabled: true, theme: t, alignRight: true, height: r.height) }
             case let .skin(name, title):
                 if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
                 draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
                 if context.isSkinSelected(name) { drawCheck(in: r, color: t.menuText.nsColor) }
+            case let .theme(id, title):
+                if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
+                draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
+                if context.isThemeSelected(id) { drawCheck(in: r, color: t.menuText.nsColor) }
             case let .recent(_, title):
                 if i == selected { Crisp.fill(NSRect(x: 2, y: r.minY, width: r.width - 4, height: r.height), t.hover.nsColor) }
                 draw(text: title, at: NSPoint(x: Self.leftPad, y: r.minY), enabled: true, theme: t, alignRight: nil, height: r.height)
@@ -175,7 +190,7 @@ private final class DropdownContentView: ThemedView {
         switch rows[i].entry {
         case .separator: return false
         case let .item(_, action, _, _): return context.isEnabled(action)
-        case .submenu, .skin, .recent: return true
+        case .submenu, .skin, .recent, .command, .theme: return true
         }
     }
 
@@ -214,7 +229,9 @@ private final class DropdownContentView: ThemedView {
         case let .item(_, action, _, _): if context.isEnabled(action) { context.activate(action) }
         case .submenu: openSelectedSubmenu()
         case let .skin(name, _): context.selectSkin(name)
+        case let .theme(id, _): context.selectTheme(id)
         case let .recent(path, _): context.openRecent(path)
+        case let .command(id, _, _): context.runCommand(id)
         case .separator: break
         }
     }

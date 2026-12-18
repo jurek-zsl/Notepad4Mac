@@ -6,6 +6,8 @@ public enum AppAction: String, CaseIterable, Sendable {
     case alwaysOnTop, windowOpacity, reopenLastFiles, globalHotkey
     case appearanceSystem, appearanceLight, appearanceDark
     case skinDefault, skinShowArt, skinInstall, skinOpenFolder
+    case themeDefault
+    case pluginManager, pluginInstall, pluginOpenFolder, pluginReload, pluginLog
     case about
 }
 
@@ -34,6 +36,10 @@ public enum MenuEntry: Sendable {
     case skin(name: String, title: String)
     /// A recently opened file: `path` is what to open, `title` what the menu shows.
     case recent(path: String, title: String)
+    /// A theme from a plugin: `id` is `<plugin id>/<theme id>`. The UI checks the active one and applies it on click.
+    case theme(id: String, title: String)
+    /// A command added by a plugin: `id` is what runs, `title` what the menu shows.
+    case command(id: String, title: String, shortcut: Shortcut?)
 }
 
 public struct MenuSpec: Sendable {
@@ -53,7 +59,8 @@ public enum MenuModel {
     public static let menus: [MenuSpec] = menus(skinNames: [])
 
     /// The menus with one entry per installed skin in View > Skins and per recent file in File > Open Recent (newest first).
-    public static func menus(skinNames: [String], recentPaths: [String] = []) -> [MenuSpec] { [
+    /// With `themes` (from plugins), View also gets a Themes submenu.
+    public static func menus(skinNames: [String], recentPaths: [String] = [], themes: [(id: String, title: String)] = []) -> [MenuSpec] { [
         MenuSpec(title: "File", entries: [
             item("New", .newWindow, cmd("n")),
             .separator,
@@ -116,6 +123,16 @@ public enum MenuModel {
                 + skinNames.map { MenuEntry.skin(name: $0, title: SkinFormat.displayName(ofFileName: $0, among: skinNames)) }
                 + [.separator, item("Show Skin Art", .skinShowArt, checkable: true),
                    .separator, item("Install Skin…", .skinInstall), item("Open Skins Folder", .skinOpenFolder)]),
+        ] + (themes.isEmpty ? [] : [
+            .submenu(title: "Themes", entries: [item("Default", .themeDefault, checkable: true)] + themes.map { MenuEntry.theme(id: $0.id, title: $0.title) }),
+        ])),
+        MenuSpec(title: "Plugins", entries: [
+            item("Manage Plugins…", .pluginManager),
+            item("Install Plugin…", .pluginInstall),
+            item("Open Plugins Folder", .pluginOpenFolder),
+            .separator,
+            item("Reload All Plugins", .pluginReload),
+            item("Show Plugin Log", .pluginLog),
         ]),
         MenuSpec(title: "Help", entries: [
             item("About Notepad4Mac", .about),

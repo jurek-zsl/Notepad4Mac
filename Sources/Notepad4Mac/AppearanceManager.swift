@@ -30,12 +30,32 @@ final class AppearanceManager {
     }
 
     private var cachedTheme: Theme?
+    private var cachedExtras = ThemeExtras()
+    /// The file text of the plugin theme in use. It is parsed against the current Light/Dark base each time the theme is
+    /// computed, so a theme that does not name a `base` follows the system appearance.
+    private var pluginThemeSource: Data?
 
-    /// The Light/Dark/System theme, or the active skin's theme (built on top of it, so low-contrast skins fall back to it).
+    /// Extra tokens of the active plugin theme (gutter, syntax colours, metrics…); empty when there is none.
+    var extras: ThemeExtras { _ = theme; return cachedExtras }
+
+    func setPluginTheme(_ source: Data?) {
+        guard source != pluginThemeSource else { return }
+        pluginThemeSource = source
+        themeInputsChanged()
+    }
+
+    /// The Light/Dark/System theme, replaced by the chosen plugin theme, or by the active skin's theme (built on top of it, so
+    /// low-contrast skins fall back to it).
     var theme: Theme {
         if let cachedTheme { return cachedTheme }
-        let base = Theme.resolve(preference, systemIsDark: systemIsDark)
-        let resolved = SkinStore.shared.theme(fallback: base) ?? base
+        let system = Theme.resolve(preference, systemIsDark: systemIsDark)
+        var base = system
+        cachedExtras = ThemeExtras()
+        if let source = pluginThemeSource, let plugin = try? PluginTheme.parse(source, fallback: system) {
+            base = plugin.base
+            cachedExtras = plugin.extras
+        }
+        let resolved = SkinStore.shared.theme(fallback: base) ?? base   // skin > plugin theme > Light/Dark/System
         cachedTheme = resolved
         return resolved
     }

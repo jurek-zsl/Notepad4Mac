@@ -1,0 +1,17 @@
+{
+  "id": "dev.example.word-goal",
+  "name": "Word Goal",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Notepad4Mac",
+  "description": "A status bar counter that shows how far you are from a word goal. Click it to change the goal.",
+  "main": "main.js",
+  "contributes": {
+    "commands": [{ "id": "wordgoal.set", "title": "Set Word Goal…" }],
+    "statusItems": [{ "id": "wordgoal.status", "align": "right" }],
+    "settings": {
+      "goal": { "type": "number", "default": 500, "label": "Word goal" }
+    },
+    "menus": { "Plugins": [{ "command": "wordgoal.set", "separatorBefore": true }] }
+  }
+}

@@ -21,7 +21,19 @@ final class TitleBarView: ThemedView {
 
     private var buttons: [CaptionButton] { [closeButton, zoomButton, minimizeButton] }   // right to left
     private var isSkinned: Bool { SkinStore.shared.art?.titleActive != nil }
-    private var barHeight: CGFloat { isSkinned ? Self.skinnedHeight : Self.defaultHeight }
+    /// A plugin can hide the row, or replace it with the real window controls (then this view is only a spacer under them).
+    var mode: TitleBarMode = .default { didSet { if mode != oldValue { applyMetrics(); needsDisplay = true } } }
+    /// Height of the real title bar in `.native` mode (set by the window controller).
+    var nativeHeight: CGFloat = 28 { didSet { if mode == .native { applyMetrics() } } }
+    private var barHeight: CGFloat {
+        switch mode {
+        case .hidden: return 0
+        case .native: return nativeHeight
+        case .default:
+            if isSkinned { return Self.skinnedHeight }
+            return CGFloat(AppearanceManager.shared.extras.titleBarHeight ?? Int(Self.defaultHeight))
+        }
+    }
 
     init() {
         super.init(background: { $0.titleBar })
@@ -47,7 +59,9 @@ final class TitleBarView: ThemedView {
     /// Bar height and caption button sizes/positions for the current look (default or skinned).
     private func applyMetrics() {
         heightConstraint.constant = barHeight
+        isHidden = mode == .hidden
         for (i, b) in buttons.enumerated() {
+            b.isHidden = mode != .default
             b.applyMetrics()
             buttonTops[i].constant = ((barHeight - b.preferredSize.height) / 2).rounded(.down)
             buttonTrails[i].constant = isSkinned ? (i == 0 ? -4 : -3) : 0
@@ -100,12 +114,13 @@ final class TitleBarView: ThemedView {
 
     private func drawContents(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        if mode != .default { return }
         if let row = skinRow { drawSkinned(row); return }
-        drawIcon(in: NSRect(x: 10, y: 8, width: 16, height: 16))
+        drawIcon(in: NSRect(x: 10, y: ((barHeight - 16) / 2).rounded(.down), width: 16, height: 16))
         let attrs: [NSAttributedString.Key: Any] = [.font: Self.nameFont, .foregroundColor: theme.menuText.nsColor]
         let title = "\(isEdited ? "*" : "")\(documentName) - \(Self.appName)"
         let size = (title as NSString).size(withAttributes: attrs)
-        (title as NSString).draw(at: NSPoint(x: 34, y: (Self.defaultHeight - size.height) / 2), withAttributes: attrs)
+        (title as NSString).draw(at: NSPoint(x: 34, y: (barHeight - size.height) / 2), withAttributes: attrs)
     }
 
     /// Original small notepad drawing (paper, blue header band, ruled lines), square and pixel-snapped.

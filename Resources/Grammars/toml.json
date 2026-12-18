@@ -1,0 +1,54 @@
+{
+ "language": "toml",
+ "name": "TOML",
+ "extensions": [
+  "toml"
+ ],
+ "rules": [
+  {
+   "match": "#.*$",
+   "scope": "comment"
+  },
+  {
+   "begin": "\"\"\"",
+   "end": "\"\"\"",
+   "scope": "string"
+  },
+  {
+   "begin": "'''",
+   "end": "'''",
+   "scope": "string"
+  },
+  {
+   "match": "\"(?:\\\\.|[^\"\\\\])*\"",
+   "scope": "string"
+  },
+  {
+   "match": "'[^']*'",
+   "scope": "string"
+  },
+  {
+   "match": "^\\s*\\[\\[?[^\\]]+\\]\\]?",
+   "scope": "type"
+  },
+  {
+   "match": "^\\s*[\\w.-]+(?=\\s*=)",
+   "scope": "attribute"
+  },
+  {
+   "keywords": [
+    "true",
+    "false"
+   ],
+   "scope": "constant"
+  },
+  {
+   "match": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})?)?\\b",
+   "scope": "number"
+  },
+  {
+   "match": "[+-]?\\b\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?\\b",
+   "scope": "number"
+  }
+ ]
+}

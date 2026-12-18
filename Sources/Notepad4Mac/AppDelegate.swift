@@ -3,6 +3,10 @@ import NotepadCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controllers: [NotepadWindowController] = []
+    /// One line per window with its documents (`*` marks the selected one, `!` unsaved), for the debug report.
+    var windowSummary: [String] {
+        controllers.map { c in "window: " + c.tabs.tabs.map { $0.title + ($0.id == c.tabs.selectedID ? "*" : "") + ($0.isDirty ? "!" : "") }.joined(separator: ", ") + (c.tabsEnabled ? " [tabs]" : "") }
+    }
     /// Set when the system handed us files before launch finished (`notepad4mac file.txt`, double-click): those win over
     /// bringing back last time's files.
     private var openedFilesAtLaunch = false
@@ -11,7 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DebugHooks.applyEnvironmentAppearance()
         SkinStore.shared.seedBundledSkins()
         SkinStore.shared.restoreSelection()
+        PluginManager.shared.start()
         NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
+        NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { _ in
+            NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
+        }
+        DebugHooks.schedulePluginReport()
         restoreRecoveredDocuments()
         reopenLastSession()
         if controllers.isEmpty { newWindow() }
@@ -40,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             // Closing the last window ends the app, so what is open now (including that window) is what to bring back.
             let remaining = self.controllers.filter { $0 !== controller }
-            AppSettings.lastSession = Self.sessionPaths(remaining.isEmpty ? self.controllers : remaining)
+            AppSettings.lastSessionWindows = Self.sessionWindows(remaining.isEmpty ? self.controllers : remaining)
             self.controllers.removeAll { $0 === controller }
         }
         DebugHooks.install(for: controller)
@@ -48,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func controller(showing url: URL) -> NotepadWindowController? {
-        controllers.first { $0.doc.url?.standardizedFileURL == url.standardizedFileURL }
+        controllers.first { $0.isShowing(url) }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -61,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for controller in controllers where !controller.confirmClose() { return .terminateCancel }
         // Every document was saved or knowingly discarded, so nothing is left to recover.
         controllers.forEach { $0.discardRecovery() }
-        if !controllers.isEmpty { AppSettings.lastSession = Self.sessionPaths(controllers) }   // not when the last window already closed
+        if !controllers.isEmpty { AppSettings.lastSessionWindows = Self.sessionWindows(controllers) }   // not when the last window already closed
         return .terminateNow
     }
 
@@ -79,19 +88,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Saved files in the windows that are open (untitled ones have nothing to reopen).
-    private static func sessionPaths(_ list: [NotepadWindowController]) -> [String] { list.compactMap { $0.doc.url?.path } }
+    /// The saved files of each open window, tabs in order (untitled documents have nothing to reopen; a window with none is left out).
+    private static func sessionWindows(_ list: [NotepadWindowController]) -> [[String]] {
+        list.map { $0.tabs.tabs.compactMap { $0.url?.path } }.filter { !$0.isEmpty }
+    }
 
     /// Brings back the files that were open when the app last closed, unless we were started to open particular files.
     private func reopenLastSession() {
         guard AppSettings.reopenLastFiles, !openedFilesAtLaunch else { return }
-        let paths = SessionRestore.pathsToReopen(saved: AppSettings.lastSession, alreadyOpen: controllers.compactMap { $0.doc.url?.path }) { path in
+        let windows = SessionRestore.windowsToReopen(saved: AppSettings.lastSessionWindows, alreadyOpen: controllers.flatMap { $0.tabs.tabs.compactMap { $0.url?.path } }) { path in
             var isDirectory: ObjCBool = false
             return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
         }
-        guard !paths.isEmpty else { return }
-        let target = controllers.first { $0.isPristine } ?? newWindow()
-        target.documentIO.open(urls: paths.map { URL(fileURLWithPath: $0) })
+        // Each saved window comes back as a window; one that had tabs gets them again when tabs are on, otherwise its files open as windows.
+        for files in windows {
+            let target = controllers.first { $0.isPristine } ?? newWindow()
+            target.documentIO.open(urls: files.map { URL(fileURLWithPath: $0) })
+        }
     }
 
     func setGlobalHotkey(_ on: Bool) {

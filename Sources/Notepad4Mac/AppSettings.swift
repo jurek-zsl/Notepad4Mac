@@ -1,4 +1,5 @@
 import AppKit
+import NotepadCore
 
 /// Small app-wide preferences kept in UserDefaults. Setting one tells the open windows to look again.
 enum AppSettings {
@@ -33,10 +34,17 @@ enum AppSettings {
     }
 
     /// Paths of the files that were open at the end of the last session.
-    static var lastSession: [String] {
-        get { sessionDisabled ? [] : defaults.stringArray(forKey: "lastSession") ?? [] }
-        set { if !sessionDisabled { defaults.set(newValue, forKey: "lastSession") } }
+    /// The files open when the app last closed, grouped by window. An older version saved one flat list (a window per file) under
+    /// "lastSession"; that is still read when nothing is saved in the new form.
+    static var lastSessionWindows: [[String]] {
+        get {
+            if sessionDisabled { return [] }
+            if let saved = defaults.object(forKey: "lastSessionWindows") { return SessionRestore.windows(fromStored: saved) }
+            return SessionRestore.windows(fromStored: defaults.object(forKey: "lastSession"))
+        }
+        set { if !sessionDisabled { defaults.set(newValue, forKey: "lastSessionWindows") } }
     }
+
 
     private static func set(_ value: Any, forKey key: String) {
         defaults.set(value, forKey: key)

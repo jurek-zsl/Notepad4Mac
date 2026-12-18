@@ -2,23 +2,47 @@ import AppKit
 import NotepadCore
 
 final class NotepadWindowController: NSWindowController, NSWindowDelegate {
-    /// One document per window; `TabStore` holds its URL, dirty flag and text format.
+    /// `TabStore` holds each document's URL, dirty flag and text format. A window has one document, unless a plugin turned tabs on.
     let tabs = TabStore()
+    /// One editor per open document, made the first time its tab is shown.
+    private(set) var editors: [UUID: EditorViewController] = [:]
+    private(set) var tabsEnabled = false
+    private let tabStrip = TabStripView()
+    private let editorHost = NSView()
+    private var tabStripHeight: NSLayoutConstraint!
     let titleBar = TitleBarView()
     let menuStrip = MenuStripView()
     private(set) lazy var documentIO = DocumentIO(controller: self)
     private let content = ThemedView(background: { $0.page })
     private let leftEdge = SkinEdgeView()
     private var contentLeading: NSLayoutConstraint!
+    private var rootView: ThemedView!
+    private var menuStripHeight: NSLayoutConstraint!
+    /// Status bar and editor pinned for a bar at the bottom (the default) or at the top (a plugin's `statusBar: "top"`).
+    private var statusBarBottomPin: NSLayoutConstraint!
+    private var statusBarTopPin: NSLayoutConstraint!
+    private var editorTopPlain, editorTopBelowStatus, editorBottomAboveStatus, editorBottomPlain: NSLayoutConstraint!
+    private var statusBarAtTop = false
+    /// The editor sits in the middle of this; plugin panels (side bars, bottom panel…) are drawn around it.
+    private let regions = RegionLayoutView()
     /// Container below the menu strip for the editor and status bar.
     var contentArea: NSView { content }
 
     let statusBar = StatusBarView()
     private var statusBarHeight: NSLayoutConstraint!
-    private(set) lazy var editor: EditorViewController = makeEditor()
-    var doc: TabItem { tabs.tabs[0] }
+    /// The editor of the selected document.
+    var editor: EditorViewController { editor(for: tabs.selectedID) }
+    func editor(for id: UUID) -> EditorViewController {
+        if let existing = editors[id] { return existing }
+        let made = makeEditor(tabID: id)
+        editors[id] = made
+        made.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
+        return made
+    }
+    /// The selected document (a blank stand-in once the last one has been closed and the window is going away).
+    var doc: TabItem { tabs.tabs.first { $0.id == tabs.selectedID } ?? tabs.tabs.first ?? TabItem() }
     /// An untitled, unmodified, empty document that opening a file may replace.
-    var isPristine: Bool { doc.url == nil && !doc.isDirty && editor.text.isEmpty }
+    var isPristine: Bool { tabs.tabs.count == 1 && doc.url == nil && !doc.isDirty && editor.text.isEmpty }
 
     // Per-window view settings.
     private(set) var wordWrap = false
@@ -29,13 +53,22 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     private static let defaultFont = NSFont(name: "Menlo", size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
     /// Set once the user picks a font in Format > Font; until then the skin may supply the editor font.
     private var chosenFont: NSFont?
-    var editorFont: NSFont { chosenFont ?? SkinFont.editor ?? Self.defaultFont }
+    var editorFont: NSFont { chosenFont ?? PluginManager.shared.editorFont ?? SkinFont.editor ?? Self.themeFont ?? Self.defaultFont }
 
-    var statusBarVisible: Bool { showStatusBar && !wordWrap }
+    /// The editor font a plugin theme asks for (a name, a size, or both); a name that is not installed is ignored.
+    private static var themeFont: NSFont? {
+        let x = AppearanceManager.shared.extras
+        let size = CGFloat(x.editorFontSize ?? 13)
+        if let name = x.editorFont, let font = SkinFont.installed(name, size: size) { return font }
+        guard x.editorFontSize != nil else { return nil }
+        return NSFont(descriptor: defaultFont.fontDescriptor, size: size)
+    }
+
+    var statusBarVisible: Bool { showStatusBar && !wordWrap && PluginManager.shared.chrome.statusBar != .hidden }
     var currentEditor: EditorViewController? { editor }
 
     init(restoreFrame: Bool = true) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
+        let window = NotepadWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         super.init(window: window)
@@ -54,9 +87,13 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
         let root = ThemedView(background: { $0.page })
         root.translatesAutoresizingMaskIntoConstraints = true   // the window sizes its content view
+        root.wantsLayer = true
+        rootView = root
         window.contentView = root
         [titleBar, menuStrip, content, leftEdge].forEach(root.addSubview)
         contentLeading = content.leadingAnchor.constraint(equalTo: root.leadingAnchor)
+        menuStripHeight = menuStrip.heightAnchor.constraint(equalToConstant: 20)
+        menuStripHeight.isActive = true
         NSLayoutConstraint.activate([
             titleBar.topAnchor.constraint(equalTo: root.topAnchor),
             titleBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -64,7 +101,6 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
             menuStrip.topAnchor.constraint(equalTo: titleBar.bottomAnchor),
             menuStrip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             menuStrip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            menuStrip.heightAnchor.constraint(equalToConstant: 20),
             content.topAnchor.constraint(equalTo: menuStrip.bottomAnchor),
             contentLeading,
             leftEdge.topAnchor.constraint(equalTo: menuStrip.bottomAnchor),
@@ -76,10 +112,12 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
         content.addSubview(statusBar)
         statusBarHeight = statusBar.heightAnchor.constraint(equalToConstant: 0)
+        statusBarBottomPin = statusBar.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+        statusBarTopPin = statusBar.topAnchor.constraint(equalTo: content.topAnchor)
         NSLayoutConstraint.activate([
             statusBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            statusBar.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            statusBarBottomPin,
             statusBarHeight,
         ])
         statusBar.isHidden = true
@@ -93,9 +131,17 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         }
         applyThemeToWindow()
         applyWindowSettings()
+        applyChrome()
+        setTabsEnabled(PluginManager.shared.tabsEnabled)
+        NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.applyChrome()
+            self?.setTabsEnabled(PluginManager.shared.tabsEnabled)
+            if self?.chosenFont == nil { self?.applyViewSettings() }   // a plugin can supply the editor font
+        }
         NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { [weak self] _ in self?.applyWindowSettings() }
         NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.applyThemeToWindow()
+            self?.applyChrome()
             if self?.chosenFont == nil { self?.applyViewSettings() }   // a skin can supply the editor font
         }
     }
@@ -104,17 +150,47 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: editor and document
 
-    private func makeEditor() -> EditorViewController {
-        let editor = EditorViewController(tabID: tabs.selectedID)
+    private func makeEditor(tabID: UUID) -> EditorViewController {
+        let editor = EditorViewController(tabID: tabID)
         editor.onSelectionChange = { [weak self] in self?.refreshStatusBar() }
+        editor.onEdit = { [weak self] start, removed, inserted in self?.noteEdit(start: start, removed: removed, inserted: inserted) }
         editor.onTextChange = { [weak self] in
             guard let self else { return }
-            self.tabs.update(self.doc.id) { $0.isDirty = true }
+            self.tabs.update(tabID) { $0.isDirty = true }
             self.refreshTitle()
             self.scheduleRecoverySnapshot()
         }
         (editor.textView as? ArtTextView)?.onFileDrop = { [weak self] urls in self?.documentIO.open(urls: urls) }
         return editor
+    }
+
+    // MARK: document events for plugins
+
+    private var changeBatch = ChangeBatch()
+    private var changeTimer: Timer?
+    private var documentVersion = 0
+
+    /// Folds edits into one `documents.change` at most every 50 ms, so typing does not wake plugins once per key.
+    private func noteEdit(start: Int, removed: Int, inserted: Int) {
+        guard PluginManager.shared.hasRunningPlugins else { return }
+        changeBatch.add(start: start, removed: removed, inserted: inserted)
+        documentVersion += 1
+        guard changeTimer == nil else { return }
+        changeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: false) { [weak self] _ in self?.flushChanges() }
+    }
+
+    private func flushChanges() {
+        changeTimer = nil
+        guard let s = changeBatch.take(version: documentVersion) else { return }
+        PluginManager.shared.emitToAll("documents.change", ["id": doc.id.uuidString, "start": s.start, "removed": s.removed, "inserted": s.inserted, "version": s.version])
+    }
+
+    /// `documents.open`, `.close`, `.save` and `.activate`: the document's id, path, title and language.
+    func emitDocumentEvent(_ name: String, tab: TabItem? = nil) {
+        guard PluginManager.shared.hasRunningPlugins else { return }
+        let doc = tab ?? self.doc
+        PluginManager.shared.emitToAll("documents.\(name)", ["id": doc.id.uuidString, "path": doc.url?.path ?? NSNull(), "title": doc.title,
+                                                              "language": doc.url?.pathExtension.lowercased() ?? ""])
     }
 
     // MARK: crash recovery
@@ -128,8 +204,14 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     private static let recoveryQueue = DispatchQueue(label: "Notepad4Mac.recovery", qos: .utility)
     private static let recoveryDelay: TimeInterval = ProcessInfo.processInfo.environment["NOTEPAD_RECOVERYDELAY"].flatMap(Double.init) ?? 2
 
-    /// The name of this window's snapshot file; a restored window keeps the one it was restored from.
-    private(set) var recoveryID = UUID()
+    /// The name of each document's snapshot file; a restored document keeps the one it was restored from.
+    private var recoveryIDs: [UUID: UUID] = [:]
+    private func recoveryID(for tab: UUID) -> UUID {
+        if let id = recoveryIDs[tab] { return id }
+        let id = UUID()
+        recoveryIDs[tab] = id
+        return id
+    }
     private var recoveryTimer: Timer?
 
     /// At most one snapshot every couple of seconds while the document has unsaved changes, so typing never waits on the disk.
@@ -141,18 +223,24 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     func writeRecoverySnapshot() {
         recoveryTimer?.invalidate()
         recoveryTimer = nil
-        guard doc.isDirty, editor.textView.textStorage?.length ?? 0 <= RecoveryStore.maxTextBytes else { return }
-        let text = editor.text
-        guard RecoveryStore.canSnapshot(text) else { return }
-        let snapshot = RecoverySnapshot(id: recoveryID, path: doc.url?.path, text: text, format: doc.format, savedAt: Date())
-        Self.recoveryQueue.async { try? Self.recovery.write(snapshot) }
+        for tab in tabs.tabs where tab.isDirty {
+            guard let editor = editors[tab.id], editor.textView.textStorage?.length ?? 0 <= RecoveryStore.maxTextBytes else { continue }
+            let text = editor.text
+            guard RecoveryStore.canSnapshot(text) else { continue }
+            let snapshot = RecoverySnapshot(id: recoveryID(for: tab.id), path: tab.url?.path, text: text, format: tab.format, savedAt: Date())
+            Self.recoveryQueue.async { try? Self.recovery.write(snapshot) }
+        }
     }
 
-    /// The document was saved, closed or discarded: its snapshot is no longer needed.
+    /// The documents were saved, closed or discarded: their snapshots are no longer needed.
     func discardRecovery() {
         recoveryTimer?.invalidate()
         recoveryTimer = nil
-        let id = recoveryID
+        for tab in tabs.tabs { discardRecovery(for: tab.id) }
+    }
+
+    func discardRecovery(for tab: UUID) {
+        guard let id = recoveryIDs.removeValue(forKey: tab) else { return }
         Self.recoveryQueue.async { Self.recovery.remove(id: id) }
     }
 
@@ -161,7 +249,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     /// Puts a snapshot left by a crash back into this window, still unsaved.
     func restore(_ snapshot: RecoverySnapshot) {
-        recoveryID = snapshot.id
+        recoveryIDs[doc.id] = snapshot.id
         editor.load(snapshot.text)
         tabs.update(doc.id) { $0.url = snapshot.path.map { URL(fileURLWithPath: $0) }; $0.format = snapshot.format; $0.isDirty = true }
         refreshTitle()
@@ -169,17 +257,156 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func showEditor() {
-        let v = editor.view
-        content.addSubview(v, positioned: .below, relativeTo: statusBar)
+        let v = regions
+        let center = regions.center
+        [tabStrip, editorHost].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; center.addSubview($0) }
+        tabStripHeight = tabStrip.heightAnchor.constraint(equalToConstant: 0)
+        tabStrip.isHidden = true
+        tabStrip.onSelect = { [weak self] id in self?.selectTab(id) }
+        tabStrip.onClose = { [weak self] id in self?.closeTab(id) }
+        tabStrip.onNew = { [weak self] in self?.newTab() }
         NSLayoutConstraint.activate([
-            v.topAnchor.constraint(equalTo: content.topAnchor),
+            tabStrip.topAnchor.constraint(equalTo: center.topAnchor), tabStrip.leadingAnchor.constraint(equalTo: center.leadingAnchor),
+            tabStrip.trailingAnchor.constraint(equalTo: center.trailingAnchor), tabStripHeight,
+            editorHost.topAnchor.constraint(equalTo: tabStrip.bottomAnchor), editorHost.bottomAnchor.constraint(equalTo: center.bottomAnchor),
+            editorHost.leadingAnchor.constraint(equalTo: center.leadingAnchor), editorHost.trailingAnchor.constraint(equalTo: center.trailingAnchor),
+        ])
+        mount(editor)
+        content.addSubview(v, positioned: .below, relativeTo: statusBar)
+        editorTopPlain = v.topAnchor.constraint(equalTo: content.topAnchor)
+        editorTopBelowStatus = v.topAnchor.constraint(equalTo: statusBar.bottomAnchor)
+        editorBottomAboveStatus = v.bottomAnchor.constraint(equalTo: statusBar.topAnchor)
+        editorBottomPlain = v.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+        NSLayoutConstraint.activate([
             v.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             v.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            v.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            editorTopPlain, editorBottomAboveStatus,
         ])
         editor.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
         refreshStatusBar()
         window?.makeFirstResponder(editor.textView)
+    }
+
+    /// Shows `editor` in the middle and nothing else there.
+    private func mount(_ editor: EditorViewController) {
+        guard editor.view.superview !== editorHost else { return }
+        editorHost.subviews.forEach { $0.removeFromSuperview() }
+        editorHost.addSubview(editor.view)
+        editor.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            editor.view.topAnchor.constraint(equalTo: editorHost.topAnchor), editor.view.bottomAnchor.constraint(equalTo: editorHost.bottomAnchor),
+            editor.view.leadingAnchor.constraint(equalTo: editorHost.leadingAnchor), editor.view.trailingAnchor.constraint(equalTo: editorHost.trailingAnchor),
+        ])
+    }
+
+    // MARK: tabs (only while a plugin has turned them on)
+
+    func refreshTabStrip() {
+        guard tabsEnabled else { return }
+        tabStrip.set(tabs: tabs.tabs, selected: tabs.selectedID)
+    }
+
+    /// Shows what the tab store has selected: its editor, title and status.
+    private func showSelectedTab(activate: Bool = true) {
+        let editor = self.editor
+        mount(editor)
+        refreshTitle()
+        refreshStatusBar()
+        window?.makeFirstResponder(editor.textView)
+        if activate { emitDocumentEvent("activate") }
+    }
+
+    func selectTab(_ id: UUID) {
+        guard id != tabs.selectedID, tabs.tabs.contains(where: { $0.id == id }) else { return }
+        tabs.select(id)
+        showSelectedTab()
+    }
+
+    func selectNextTab(by delta: Int = 1) {
+        guard tabsEnabled, tabs.tabs.count > 1 else { return }
+        if delta > 0 { tabs.selectNext() } else { tabs.selectPrevious() }
+        showSelectedTab()
+    }
+
+    @discardableResult
+    func newTab() -> UUID {
+        let id = tabs.newTab()
+        showSelectedTab(activate: false)
+        emitDocumentEvent("open")
+        return id
+    }
+
+    /// Closes one document, asking first when it has unsaved changes. False if the user cancelled. Closing the last one closes the window.
+    @discardableResult
+    func closeTab(_ id: UUID) -> Bool {
+        guard let tab = tabs.tabs.first(where: { $0.id == id }) else { return true }
+        guard documentIO.confirmClose(tab) else { return false }
+        emitDocumentEvent("close", tab: tab)
+        discardRecovery(for: id)
+        editors[id] = nil
+        switch tabs.close(id) {
+        case .lastTabClosed: window?.close()
+        case .closed: showSelectedTab()
+        }
+        return true
+    }
+
+    /// ⌘W: the document in front, or the window when tabs are off.
+    func closeFrontDocument() {
+        if tabsEnabled { closeTab(tabs.selectedID) } else { window?.performClose(nil) }
+    }
+
+    /// The tab showing this file, brought to the front.
+    func showDocument(at url: URL) {
+        if let tab = tabs.tabs.first(where: { $0.url?.standardizedFileURL == url.standardizedFileURL }) { selectTab(tab.id) }
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func isShowing(_ url: URL) -> Bool { tabs.tabs.contains { $0.url?.standardizedFileURL == url.standardizedFileURL } }
+
+    /// Opens a decoded file as a tab of this window (or just selects it when it is already open here).
+    func openAsTab(_ decoded: DecodedText, from url: URL) {
+        switch tabs.open(url: url, format: decoded.format) {
+        case .selectedExisting:
+            showSelectedTab()
+        case .reusedEmpty, .created:
+            mount(editor)
+            window?.makeFirstResponder(editor.textView)
+            load(decoded, from: url)
+        }
+    }
+
+    /// Turns tabs on or off for this window. Turning them off sends every document but the selected one to a window of its own.
+    func setTabsEnabled(_ on: Bool) {
+        guard on != tabsEnabled else { return }
+        if on {
+            tabsEnabled = true
+            tabStrip.isHidden = false
+            tabStripHeight.constant = TabStripView.height
+            refreshTabStrip()
+            return
+        }
+        for tab in tabs.tabs where tab.id != tabs.selectedID {
+            let text = editors[tab.id]?.text ?? ""
+            let recovery = recoveryIDs.removeValue(forKey: tab.id)
+            editors[tab.id] = nil
+            _ = tabs.close(tab.id)
+            (NSApp.delegate as? AppDelegate)?.newWindow().adopt(tab, text: text, recoveryID: recovery)
+        }
+        tabsEnabled = false
+        tabStrip.isHidden = true
+        tabStripHeight.constant = 0
+    }
+
+    /// Takes over a document that was one of another window's tabs: its text, file, format and unsaved state.
+    private func adopt(_ tab: TabItem, text: String, recoveryID recovery: UUID?) {
+        editor.load(text)
+        tabs.update(doc.id) { $0.url = tab.url; $0.format = tab.format; $0.isDirty = tab.isDirty }
+        if let recovery { recoveryIDs[doc.id] = recovery }
+        refreshTitle()
+        refreshStatusBar()
+        if tab.isDirty { scheduleRecoverySnapshot() }
+        emitDocumentEvent("open")
     }
 
     /// Puts a decoded file into this window's document.
@@ -189,6 +416,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         tabs.update(doc.id) { $0.url = url; $0.format = decoded.format; $0.isDirty = false }
         refreshTitle()
         refreshStatusBar()
+        emitDocumentEvent("open")
     }
 
     /// File > Print…: the whole text, wrapped to the page, in the editor's font at 100% zoom.
@@ -198,11 +426,15 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     func refreshTitle() {
         let doc = self.doc
+        let ext = doc.url?.pathExtension.lowercased() ?? ""
+        editor.fileExtension = ext
+        PluginManager.shared.documentLanguageSeen(extension: ext)
         window?.title = doc.title
         window?.isDocumentEdited = doc.isDirty
         titleBar.documentName = doc.title
         titleBar.isEdited = doc.isDirty
         refreshNameLabels()
+        refreshTabStrip()
     }
 
     /// Under a skin the title bar shows no text, so the file name goes in the status bar, or in the menu strip while the
@@ -218,8 +450,15 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     func confirmClose() -> Bool { documentIO.confirmClose() }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmClose() }
-    func windowWillClose(_ notification: Notification) { discardRecovery() }
-    func windowDidBecomeMain(_ notification: Notification) { ActionRouter.shared.activeController = self }
+    func windowWillClose(_ notification: Notification) {
+        changeTimer?.invalidate(); changeTimer = nil
+        for tab in tabs.tabs { emitDocumentEvent("close", tab: tab) }
+        discardRecovery()
+    }
+    func windowDidBecomeMain(_ notification: Notification) {
+        ActionRouter.shared.activeController = self
+        emitDocumentEvent("activate")
+    }
 
     @objc func changeFont(_ sender: NSFontManager?) {
         guard let manager = sender else { return }
@@ -243,7 +482,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     func setFont(_ font: NSFont) { chosenFont = font; applyViewSettings() }
 
     private func applyViewSettings() {
-        editor.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
+        for open in editors.values { open.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont) }
         statusBar.isHidden = !statusBarVisible
         statusBarHeight.constant = statusBarVisible ? StatusBarView.height : 0
         refreshStatusBar()
@@ -258,6 +497,69 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
                          lineEnding: tab.format.lineEnding, encoding: tab.format.encoding)
     }
 
+    /// What plugins ask of the window frame (title bar, menu strip, status bar, borderless) and what the theme says about sizes.
+    /// Runs when plugins or the theme change; the default look is what every setting left at `.default` gives.
+    private func applyChrome() {
+        guard let window else { return }
+        let chrome = PluginManager.shared.chrome
+        let extras = AppearanceManager.shared.extras
+        let skinned = SkinStore.shared.isActive
+
+        let borderless = chrome.windowFrame == .borderless
+        let wanted: NSWindow.StyleMask = borderless ? [.borderless, .resizable, .miniaturizable, .closable]
+                                                    : [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        if window.styleMask != wanted {
+            window.styleMask = wanted
+            window.hasShadow = true
+            if !borderless {
+                window.titlebarAppearsTransparent = true
+                window.titlebarSeparatorStyle = .none
+            }
+        }
+        let titleMode: TitleBarMode = borderless ? .hidden : chrome.titleBar   // a borderless window has no frame to carry a title
+        let native = titleMode == .native
+        window.titleVisibility = native ? .visible : .hidden
+        [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].forEach { window.standardWindowButton($0)?.isHidden = !native }
+        titleBar.mode = titleMode
+        if native {
+            let real = window.frame.height - window.contentLayoutRect.height
+            titleBar.nativeHeight = (1...80).contains(real) ? real : 28
+            // The real title text takes its colour from the window's appearance: pick the one that reads on the theme's bar.
+            let bar = AppearanceManager.shared.theme.titleBar
+            let dark = bar.contrastRatio(with: RGB(hex: 0xFFFFFF)) > bar.contrastRatio(with: RGB(hex: 0x000000))
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        } else {
+            window.appearance = nil
+        }
+        window.isMovableByWindowBackground = titleMode == .hidden
+
+        let menuHidden = chrome.menuStrip == .hidden
+        menuStrip.isHidden = menuHidden
+        menuStripHeight.constant = menuHidden ? 0 : (skinned ? 20 : CGFloat(extras.menuHeight ?? 20))
+
+        setStatusBarEdge(top: chrome.statusBar == .top)
+
+        let width = CGFloat(extras.borderWidth ?? (borderless ? 1 : 0))
+        rootView.layer?.borderWidth = width
+        rootView.layer?.borderColor = AppearanceManager.shared.theme.border.nsColor.cgColor
+
+        applyViewSettings()
+        window.invalidateShadow()
+    }
+
+    private func setStatusBarEdge(top: Bool) {
+        guard top != statusBarAtTop else { return }
+        statusBarAtTop = top
+        statusBar.atTop = top
+        if top {
+            NSLayoutConstraint.deactivate([statusBarBottomPin, editorTopPlain, editorBottomAboveStatus])
+            NSLayoutConstraint.activate([statusBarTopPin, editorTopBelowStatus, editorBottomPlain])
+        } else {
+            NSLayoutConstraint.deactivate([statusBarTopPin, editorTopBelowStatus, editorBottomPlain])
+            NSLayoutConstraint.activate([statusBarBottomPin, editorTopPlain, editorBottomAboveStatus])
+        }
+    }
+
     private func applyThemeToWindow() {
         window?.backgroundColor = AppearanceManager.shared.theme.titleBar.nsColor
         // A skin with a left-edge tile gets a 12 pt edge to the left of the editor and status bar.
@@ -266,4 +568,10 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         contentLeading.constant = hasEdge ? SkinEdgeView.width : 0
         refreshNameLabels()
     }
+}
+
+/// A window that can take keyboard focus whatever its frame: a plugin can make it borderless, which AppKit does not allow by default.
+final class NotepadWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
 }

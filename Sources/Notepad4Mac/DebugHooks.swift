@@ -10,12 +10,15 @@ import NotepadCore
 ///   NOTEPAD_MENUSNAP=<menu>:<png>         snapshot a dropdown; NOTEPAD_MENUSUB=1 steps into View > Skins
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
 ///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
+///   NOTEPAD_TYPEKEYS=text                 like NOTEPAD_TYPE but one key at a time (a line break is Return, \u{8} is Backspace)
 ///   NOTEPAD_OPEN=/file.txt                open a file the way File > Open does (so .LOG stamping and recents apply)
+///   NOTEPAD_COMMANDS=1.5=id,2=id2         run plugin commands this many seconds after launch (id may be followed by :arg text)
+///   NOTEPAD_SELECT=<seconds>:<start>:<end> select a range in the first window after a delay
 ///   NOTEPAD_NOSESSION=1                   do not read or write the saved list of files to reopen at the next start
 ///   NOTEPAD_SNAPSHOTDELAY=<seconds>       wait this long before the snapshot (to change a skin file while the app runs)
 ///   NOTEPAD_PRINTPDF=/path.pdf            print the first window to a PDF without any panel, then quit
 ///   NOTEPAD_PANELSNAP=/path.png           with NOTEPAD_ACTION=find|replace|windowOpacity: render that panel to a PNG, then quit
-///   NOTEPAD_DUMP=/path.txt                write "<title> | <dirty> | <text>" to a file and exit without any save prompt
+///   NOTEPAD_DUMP=/path.txt (NOTEPAD_DUMPDELAY=<seconds>)                write "<title> | <dirty> | <text>" to a file and exit without any save prompt
 ///   NOTEPAD_RECOVERYDIR=/dir  NOTEPAD_RECOVERYDELAY=0.5   keep crash-recovery snapshots elsewhere / write them sooner
 enum DebugHooks {
     static func applyEnvironmentAppearance() {
@@ -30,6 +33,18 @@ enum DebugHooks {
         AppearanceManager.shared.preference = preference
     }
 
+    /// NOTEPAD_PLUGINREPORT=/path.txt writes each plugin's status and the number of JavaScript engines after
+    /// NOTEPAD_PLUGINREPORTDELAY seconds (default 2); NOTEPAD_EXIT_AFTER_REPORT=1 then quits.
+    static func schedulePluginReport() {
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["NOTEPAD_PLUGINREPORT"] else { return }
+        let delay = env["NOTEPAD_PLUGINREPORTDELAY"].flatMap(Double.init) ?? 2
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            try? PluginManager.shared.report().write(toFile: path, atomically: true, encoding: .utf8)
+            if env["NOTEPAD_EXIT_AFTER_REPORT"] != nil { NSApp.terminate(nil) }
+        }
+    }
+
     static func install(for controller: NotepadWindowController) {
         if ProcessInfo.processInfo.environment["NOTEPAD_FULLSCREEN"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { controller.window?.toggleFullScreen(nil) }
@@ -42,6 +57,18 @@ enum DebugHooks {
         if let typed = env["NOTEPAD_TYPE"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 controller.currentEditor?.textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
+        }
+        if let keys = env["NOTEPAD_TYPEKEYS"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                guard let tv = controller.currentEditor?.textView else { return }
+                for ch in keys {
+                    switch ch {
+                    case "\n": tv.insertNewline(nil)
+                    case "\u{8}": tv.deleteBackward(nil)
+                    default: tv.insertText(String(ch), replacementRange: NSRange(location: NSNotFound, length: 0))
+                    }
+                }
             }
         }
         if let path = env["NOTEPAD_PRINTPDF"] {
@@ -63,10 +90,28 @@ enum DebugHooks {
             }
         }
         if let path = env["NOTEPAD_DUMP"] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (env["NOTEPAD_DUMPDELAY"].flatMap(Double.init) ?? 1.2)) {
                 let line = "\(controller.doc.title) | dirty=\(controller.doc.isDirty) | \(controller.editor.text)"
                 try? line.write(toFile: path, atomically: true, encoding: .utf8)
                 exit(0)
+            }
+        }
+        if let list = env["NOTEPAD_COMMANDS"] {
+            for item in list.split(separator: ",") {
+                let parts = item.split(separator: "=", maxSplits: 1).map(String.init)
+                guard parts.count == 2, let delay = Double(parts[0]) else { continue }
+                let pieces = parts[1].split(separator: ":", maxSplits: 1).map(String.init)
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { PluginManager.shared.runCommand(pieces[0], args: pieces.dropFirst().map { $0 }) }
+            }
+        }
+        if let spec = env["NOTEPAD_SELECT"] {
+            let p = spec.split(separator: ":").compactMap { Double($0) }
+            if p.count == 3 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + p[0]) {
+                    let range = NSRange(location: Int(p[1]), length: Int(p[2]) - Int(p[1]))
+                    controller.currentEditor?.textView.setSelectedRange(range)
+                    controller.currentEditor?.textView.scrollRangeToVisible(range)
+                }
             }
         }
         if let raw = env["NOTEPAD_ACTION"], let action = AppAction(rawValue: raw) {

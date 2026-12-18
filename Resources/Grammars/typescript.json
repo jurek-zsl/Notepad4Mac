@@ -1,0 +1,139 @@
+{
+ "language": "typescript",
+ "name": "TypeScript",
+ "extensions": [
+  "ts",
+  "tsx",
+  "mts",
+  "cts"
+ ],
+ "rules": [
+  {
+   "match": "//.*$",
+   "scope": "comment"
+  },
+  {
+   "begin": "/\\*",
+   "end": "\\*/",
+   "scope": "comment"
+  },
+  {
+   "begin": "`",
+   "end": "`",
+   "scope": "string"
+  },
+  {
+   "match": "\"(?:\\\\.|[^\"\\\\])*\"",
+   "scope": "string"
+  },
+  {
+   "match": "'(?:\\\\.|[^'\\\\])*'",
+   "scope": "string"
+  },
+  {
+   "keywords": [
+    "async",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "export",
+    "extends",
+    "finally",
+    "for",
+    "from",
+    "function",
+    "if",
+    "import",
+    "in",
+    "instanceof",
+    "let",
+    "new",
+    "of",
+    "return",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+    "get",
+    "set",
+    "abstract",
+    "as",
+    "declare",
+    "enum",
+    "implements",
+    "interface",
+    "keyof",
+    "namespace",
+    "private",
+    "protected",
+    "public",
+    "readonly",
+    "type",
+    "satisfies",
+    "override",
+    "is",
+    "infer"
+   ],
+   "scope": "keyword"
+  },
+  {
+   "keywords": [
+    "string",
+    "number",
+    "boolean",
+    "any",
+    "unknown",
+    "never",
+    "void",
+    "object",
+    "symbol",
+    "bigint"
+   ],
+   "scope": "type"
+  },
+  {
+   "keywords": [
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "NaN",
+    "Infinity"
+   ],
+   "scope": "constant"
+  },
+  {
+   "match": "\\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\b",
+   "scope": "number"
+  },
+  {
+   "match": "=>",
+   "scope": "operator"
+  },
+  {
+   "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()",
+   "scope": "function"
+  },
+  {
+   "match": "\\b[A-Z][A-Za-z0-9_]*\\b",
+   "scope": "type"
+  }
+ ]
+}

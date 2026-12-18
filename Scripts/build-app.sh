@@ -22,6 +22,9 @@ if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$APP/Contents/
 cp Resources/notepad4mac "$APP/Contents/Resources/notepad4mac"   # command-line launcher, see the README
 # Bundled skins; the app copies them to ~/Library/Application Support/Notepad4Mac/Skins on first launch.
 if ls Resources/Skins/*.npsz >/dev/null 2>&1; then mkdir -p "$APP/Contents/Resources/Skins" && cp Resources/Skins/*.npsz "$APP/Contents/Resources/Skins/"; fi
+# Bundled plugins (NoteCode); the app copies them to ~/Library/Application Support/Notepad4Mac/Plugins on first launch, switched off.
+if [ -d Resources/Grammars ]; then mkdir -p "$APP/Contents/Resources/Grammars" && cp Resources/Grammars/*.json "$APP/Contents/Resources/Grammars/"; fi
+if [ -d Resources/Plugins ]; then mkdir -p "$APP/Contents/Resources/Plugins" && cp -R Resources/Plugins/. "$APP/Contents/Resources/Plugins/"; fi
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
