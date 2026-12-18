@@ -6,7 +6,7 @@ final class NoteCodeTests: XCTestCase {
     private var runtimes: [PluginRuntime] = []
 
     override func tearDown() {
-        runtimes.forEach { $0.stop() }
+        runtimes.forEach { $0.stop(); $0.waitForIdle() }   // finish stopping so the live-engine count other tests read is settled
         runtimes = []
         super.tearDown()
     }

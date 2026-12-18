@@ -248,6 +248,12 @@ final class PluginRuntimeTests: XCTestCase {
     }
 
     func testNoVirtualMachineUntilLoad() throws {
+        // liveCount is global: let engines that earlier tests are still shutting down finish before counting.
+        var settled = PluginRuntime.liveCount, stableSince = Date()
+        while Date().timeIntervalSince(stableSince) < 0.4 {
+            Thread.sleep(forTimeInterval: 0.02)
+            if PluginRuntime.liveCount != settled { settled = PluginRuntime.liveCount; stableSince = Date() }
+        }
         let rt = try make("", host: MockHost())
         let before = PluginRuntime.liveCount
         rt.waitForIdle()
