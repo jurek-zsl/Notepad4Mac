@@ -8,6 +8,10 @@ extra in the app. No engine is started until a plugin that needs one is turned o
 
 > **This page covers plugin API version 1 as it stands in this build.**
 
+Want to try plugins before writing one? The [`Plugins/`](../Plugins) folder has ready-to-install downloads, including
+NoteCode. Every one of them is also source you can read: [`Examples/Plugins`](../Examples/Plugins) holds the small ones
+and [`Resources/Plugins/notecode`](../Resources/Plugins/notecode) holds NoteCode.
+
 ## Your first plugin in two minutes
 
 ```bash
@@ -421,6 +425,18 @@ name; one plugin's mistake never stops another plugin or the editor.
 - **Safe mode:** start the app with `NOTEPAD_NOPLUGINS=1` and no plugin is loaded or shown as on.
 - A plugin never writes anywhere you did not give it `files:write` for, and consent is stored by what a plugin asks
   for, so an update that only changes code does not ask again but an update that asks for more does.
+
+## Sharing your plugin
+
+1. Check and pack it: `Scripts/pack-plugin.sh my-plugin/` makes `my-plugin.n4mplugin` and refuses a plugin that breaks
+   a limit, with the reason.
+2. Send that file to people. They use *Plugins > Install Plugin…*, then tick it in *Manage Plugins*, where they see what
+   it asks for before it runs. Keep the permission list as short as you can: people read it.
+3. To add it to this repository's downloads, put the folder in `Examples/Plugins/`, run
+   `Scripts/build-plugin-downloads.sh`, add a row to [`Plugins/README.md`](../Plugins/README.md) and open a pull
+   request. The tests fail if the download and the folder disagree.
+4. Raise `version` in `plugin.json` when you publish a change. If the update asks for more permissions than before, the
+   app asks the user again.
 
 ## Developing
 

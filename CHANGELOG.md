@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - **Plugins:** a plugin system. A plugin is a folder or `.n4mplugin` file with a `plugin.json` and optional
   JavaScript (JavaScriptCore, no new dependency; an engine only exists while a plugin is on). Plugins can add
@@ -19,6 +19,8 @@
 - **NoteCode:** a bundled plugin (off until you turn it on) that makes the app a VSCode-style code editor: Explorer,
   Search and Run panels, tabs, quick open, a command palette, comment/indent/line commands and the Dark+/Light+
   themes. It uses the new `fileScope: "workspace"`, so it reaches only the folders you open for it.
+- **Plugin downloads:** [`Plugins/`](Plugins) holds ready-to-install `.n4mplugin` files (NoteCode and the examples),
+  rebuilt by `Scripts/build-plugin-downloads.sh`; the plugin guide gained a "Sharing your plugin" section.
 
 ## 1.2.0
 

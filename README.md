@@ -157,6 +157,9 @@ plugin that needs one is turned on.
   ![NoteCode, dark](docs/images/notecode-dark.png)
   ![NoteCode, light](docs/images/notecode-light.png)
 
+- **Download and try:** the [`Plugins/`](Plugins) folder has ready-to-install `.n4mplugin` files: NoteCode, a
+  midnight theme, a zen window, a word-goal counter and two small demos. Its [README](Plugins/README.md) says what
+  each one does and asks for.
 - **Install:** *Plugins > Install Plugin…* (a `.n4mplugin` or a folder), or drop a folder into
   *Plugins > Open Plugins Folder*. Then *Plugins > Manage Plugins…* and tick it.
 - **Trust:** a plugin is a program. Turning one on shows what it asks for (read files, write files, run programs,
@@ -171,7 +174,8 @@ n4m.commands.register('hello.say', () => n4m.ui.toast('Hello from my plugin'));
 ```
 
 with a three-line `plugin.json` that declares the command. The [plugin guide](docs/making-plugins.md) has the whole
-manifest, every permission and the JavaScript API; [`Examples/Plugins/`](Examples/Plugins) has working plugins;
+manifest, every permission and the JavaScript API, and how to share a plugin; [`Examples/Plugins/`](Examples/Plugins)
+has working plugins;
 `Scripts/pack-plugin.sh my-plugin/ --watch` checks, packs and reinstalls a plugin each time you save.
 
 What the API covers today:
@@ -211,6 +215,7 @@ Sources/Notepad4Mac/Plugins/  The plugin manager, its windows and the bridge fro
 Tests/NotepadCoreTests/ Swift Testing suites for the core.
 Resources/              App icon, the six bundled skins (.npsz), the notepad4mac launcher, Grammars/ (syntax
                         colours) and Plugins/ (NoteCode).
+Plugins/                Packed .n4mplugin downloads of NoteCode and the examples (Scripts/build-plugin-downloads.sh).
 Scripts/                build-app.sh, release.sh, plus make-icon.swift and make-skins.swift, which generate the icon and
                         the original skins from code.
 Examples/Plugins/       Small working plugins.
