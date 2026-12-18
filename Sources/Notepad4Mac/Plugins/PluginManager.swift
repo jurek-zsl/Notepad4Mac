@@ -270,6 +270,13 @@ final class PluginManager {
         startOrder.removeAll { $0 == id }
         optionValues[id] = nil
         tabRequests.remove(id)
+        cleanedQuarantine.remove(id)
+        dropContributions(of: id)
+    }
+
+    /// Takes back what a plugin put on screen that is not recomputed from the manifest: its font, decorations and gutter,
+    /// status items, commands registered from script and panels. Used when a plugin is stopped and when it is switched off.
+    private func dropContributions(of id: String) {
         if pluginFonts.contains(where: { $0.plugin == id }) { pluginFonts.removeAll { $0.plugin == id }; DispatchQueue.main.async { NotificationCenter.default.post(name: .pluginsDidChange, object: nil) } }
         NotificationCenter.default.post(name: .pluginEditorStateDidChange, object: nil, userInfo: ["plugin": id])
         dynamicCommands.removeAll { $0.plugin == id }
@@ -349,6 +356,8 @@ final class PluginManager {
         runtime?.runCommand(id, args: args)
     }
 
+    private var cleanedQuarantine: Set<String> = []
+
     private func isQuarantined(_ id: String) -> Bool {
         if case .quarantined? = runtimes[id]?.state { return true }
         return false
@@ -401,7 +410,10 @@ final class PluginManager {
             if !any, !hide.isEmpty { contributions.append(PluginMenuContribution(menu: "Plugins", entries: [], hide: hide)) }
         }
         menuContributions = contributions
-        for id in Set(layout.panels.map(\.pluginID)) where !live.contains(where: { $0.id == id }) { removePanels(of: id) }   // switched off or quarantined
+        for id in started where isQuarantined(id) && cleanedQuarantine.insert(id).inserted {
+            dropContributions(of: id)   // a plugin that was switched off for hanging leaves nothing behind
+        }
+        for id in Set(layout.panels.map(\.pluginID)) where !live.contains(where: { $0.id == id }) { removePanels(of: id) }
         loadThemesAndChrome(live: live)
         loadGrammars(live: live)
         tabsEnabled = live.contains { p in
