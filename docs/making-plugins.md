@@ -8,8 +8,8 @@ extra in the app. No engine is started until a plugin that needs one is turned o
 
 > **This page covers plugin API version 1 as it stands in this build.**
 
-Want to try plugins before writing one? The [`Plugins/`](../Plugins) folder has ready-to-install downloads, including
-NoteCode. Every one of them is also source you can read: [`Examples/Plugins`](../Examples/Plugins) holds the small ones
+Want to try plugins before writing one? [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization) has ready-to-install downloads, including
+NoteCode, with previews and what each one asks for. Every one of them is also source you can read: [`Examples/Plugins`](../Examples/Plugins) holds the small ones
 and [`Resources/Plugins/notecode`](../Resources/Plugins/notecode) holds NoteCode.
 
 ## Your first plugin in two minutes
@@ -432,9 +432,9 @@ name; one plugin's mistake never stops another plugin or the editor.
    a limit, with the reason.
 2. Send that file to people. They use *Plugins > Install Plugin…*, then tick it in *Manage Plugins*, where they see what
    it asks for before it runs. Keep the permission list as short as you can: people read it.
-3. To add it to this repository's downloads, put the folder in `Examples/Plugins/`, run
-   `Scripts/build-plugin-downloads.sh`, add a row to [`Plugins/README.md`](../Plugins/README.md) and open a pull
-   request. The tests fail if the download and the folder disagree.
+3. To list it for everyone, open a pull request to [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization): add your folder under `plugins/`,
+   run its `scripts/validate.sh`, and CI checks it against the app's limits. Its
+   [CONTRIBUTING.md](https://github.com/jurek-zsl/notepad4mac-customization/blob/main/CONTRIBUTING.md) says what reviewers look for.
 4. Raise `version` in `plugin.json` when you publish a change. If the update asks for more permissions than before, the
    app asks the user again.
 
