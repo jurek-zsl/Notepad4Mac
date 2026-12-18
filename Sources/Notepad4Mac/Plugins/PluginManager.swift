@@ -198,6 +198,7 @@ final class PluginManager {
         startOrder.append(manifest.id)
         stamps[manifest.id] = Self.stamp(of: plugin.folder)
         if manifest.main != nil, manifest.activate == .startup { startRuntime(manifest, folder: plugin.folder) }
+        if case .onLanguage = manifest.activate, let ext = ActionRouter.shared.activeController?.doc.url?.pathExtension { DispatchQueue.main.async { [weak self] in self?.documentLanguageSeen(extension: ext) } }
     }
 
     @discardableResult
@@ -400,6 +401,7 @@ final class PluginManager {
         menuContributions = contributions
         for id in Set(layout.panels.map(\.pluginID)) where !live.contains(where: { $0.id == id }) { removePanels(of: id) }   // switched off or quarantined
         loadThemesAndChrome(live: live)
+        loadGrammars(live: live)
         installKeyMonitor()
         NotificationCenter.default.post(name: .pluginsDidChange, object: nil)
         NotificationCenter.default.post(name: .pluginLogDidChange, object: nil)
@@ -497,6 +499,36 @@ final class PluginManager {
             merged = merged.merging(wanted)
         }
         chrome = merged
+    }
+
+    /// Grammars plugins contribute (`contributes.grammars`), read from their folders. The last plugin turned on wins for a language.
+    private func loadGrammars(live: [InstalledPlugin]) {
+        var list: [(plugin: String, grammar: SyntaxGrammar)] = []
+        for id in startOrder {
+            guard let plugin = live.first(where: { $0.id == id }), let m = plugin.manifest else { continue }
+            for spec in m.contributes.grammars {
+                let url = plugin.folder.appendingPathComponent(spec.file)
+                guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= SyntaxGrammar.maxBytes,
+                      let data = try? Data(contentsOf: url) else { log("\(m.name): cannot read grammar \(spec.file)"); continue }
+                do {
+                    let g = try SyntaxGrammar.parse(data)
+                    for warning in g.warnings { log("\(m.name): grammar \(spec.file), \(warning)") }
+                    list.append((m.id, g.renamed(language: spec.language, extensions: spec.extensions)))
+                } catch { log("\(m.name): grammar \(spec.file) is not usable (\(error))") }
+            }
+        }
+        GrammarStore.shared.setContributed(list)
+    }
+
+    /// A document with this file extension is in front: start the plugins that wait for its language (`"activate": "onLanguage:x"`,
+    /// where x is a grammar's language id or the extension itself).
+    func documentLanguageSeen(extension ext: String) {
+        guard !ext.isEmpty else { return }
+        let language = GrammarStore.shared.registry.language(forExtension: ext)
+        for plugin in plugins where started.contains(plugin.id) && runtimes[plugin.id] == nil {
+            guard let m = plugin.manifest, m.main != nil, case let .onLanguage(wanted) = m.activate else { continue }
+            if wanted == ext.lowercased() || wanted == language { startRuntime(m, folder: plugin.folder) }
+        }
     }
 
     var themeMenuEntries: [(id: String, title: String)] { themes.map { ($0.id, $0.title) } }

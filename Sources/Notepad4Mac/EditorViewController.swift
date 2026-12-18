@@ -14,6 +14,11 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
     private(set) lazy var decorations = DecorationController(textView: textView)
     private(set) lazy var gutter = GutterRuler(scrollView: scrollView, textView: textView)
     private var matchesBrackets = false
+    private(set) lazy var syntax = SyntaxHighlighter(textView: textView, decorations: decorations)
+    /// The extension of the open file ("" for an untitled document); the language follows it while highlighting is on.
+    var fileExtension = "" { didSet { if oldValue != fileExtension { updateSyntax() } } }
+    /// nil: by file extension. `.some(nil)`: no colouring. `.some(id)`: that language, whatever the extension.
+    private var languageOverride: String??
     private var isLoading = false
     private var wrapEnabled = false
 
@@ -81,6 +86,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
     @objc private func visibleAreaChanged() {
         if SkinStore.shared.showsArt, SkinStore.shared.hasBackdropArt { textView.needsDisplay = true }
         decorations.scheduleApply()
+        syntax.schedule()
     }
 
     // MARK: plugin editor state (options, decorations, gutter)
@@ -94,6 +100,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
     }
 
     private func applyPluginEditorState() {
+        defer { updateSyntax() }
         let manager = PluginManager.shared
         gutter.showsNumbers = manager.isOn(.lineNumbers)
         gutter.highlightsCurrentLine = manager.isOn(.highlightCurrentLine)
@@ -105,6 +112,26 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
             art.autoCloseBrackets = manager.isOn(.autoCloseBrackets)
         }
         updateBracketMatch()
+        updateSyntax()
+    }
+
+    /// `n4m.editor.setLanguage`: a language id, "auto" (by file extension) or nil (no colours).
+    func setLanguage(_ language: String??) {
+        languageOverride = language
+        updateSyntax()
+    }
+
+    var currentLanguage: String? { syntax.grammar?.language }
+
+    private func updateSyntax() {
+        let registry = GrammarStore.shared.registry
+        let grammar: SyntaxGrammar?
+        switch languageOverride {
+        case .none: grammar = PluginManager.shared.isOn(.syntaxHighlighting) ? registry.grammar(forExtension: fileExtension) : nil
+        case .some(.none): grammar = nil
+        case let .some(.some(id)): grammar = registry.grammar(forLanguage: id)
+        }
+        syntax.setGrammar(grammar)
     }
 
     private func updateBracketMatch() {
@@ -122,6 +149,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         guard editedMask.contains(.editedCharacters), !isLoading else { return }
         let removed = editedRange.length - delta
         decorations.textEdited(editedRange.location..<(editedRange.location + removed), newLength: editedRange.length)
+        syntax.textEdited(at: editedRange.location)
         onEdit?(editedRange.location, removed, editedRange.length)
     }
 
@@ -133,6 +161,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         scrollView.horizontalScroller?.needsDisplay = true
         gutter.needsDisplay = true
         updateBracketMatch()
+        syntax.themeChanged()
     }
 
     private func applyTheme() {
@@ -152,6 +181,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         isLoading = true
         textView.string = text
         decorations.textReplaced()
+        syntax.reset()
+        syntax.schedule()
         textView.undoManager?.removeAllActions()
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         applyTheme()

@@ -68,7 +68,7 @@ paths inside the package never leave the folder. A package that breaks a rule is
 | `apiVersion` | Required. `1`. A plugin that needs a newer API is listed but cannot be turned on, with the reason. |
 | `author`, `description` | Optional, shown in the consent dialog. |
 | `main` | The JavaScript file, inside the folder. Leave it out for a plugin that only declares things. |
-| `activate` | `"startup"` (default) runs `main` when Notepad4Mac starts; `"onCommand"` waits until one of the plugin's commands is first used. |
+| `activate` | `"startup"` (default) runs `main` when Notepad4Mac starts; `"onCommand"` waits until one of the plugin's commands is first used; `"onLanguage:swift"` waits until a file of that language is in front (a language id from a grammar, or a file extension). |
 | `permissions` | What the plugin may do; see [Permissions](#permissions). |
 | `hosts` | Internet hosts a plugin with the `network` permission may reach, such as `["api.github.com", "*.example.com"]`. |
 | `contributes` | What the plugin adds; see below. |
@@ -184,6 +184,39 @@ decorations, marks and options go away when it is turned off.
 `autoIndent` keeps the indent of the line you press Return on (one level deeper after `{`, `(` or `[`, and between a pair it opens
 a block). `autoCloseBrackets` adds the closing `) ] } " ' \`` when you type the opening one, types over a closer that is
 already there, and removes a pair on Backspace between them.
+
+### Syntax colours
+
+Colouring is off until a plugin asks for it: `n4m.editor.setOption('syntaxHighlighting', true)` colours every window by its file
+extension, and `n4m.editor.setLanguage('python')` picks a language for the window in front (`'auto'` goes back to the extension,
+`null` turns colours off for it). The app knows JavaScript, TypeScript, JSON, Swift, Python, Rust, Go, C, C++, Objective-C, Java, Ruby,
+shell, HTML, CSS, SQL, YAML, TOML, Markdown and diff. `n4m.editor.languages()` lists what is loaded, and
+`n4m.editor.tokenize(text, language)` returns `[{ start, end, scope }]` for up to 1 MB of text.
+
+Colours come from the theme's `syntax` table (`keyword`, `string`, `comment`, `number`, `type`, `function`, `operator`, `tag`,
+`attribute`, `variable`, `constant`, `punctuation`); without one the app uses a dark or a light default. A colour that would be hard
+to read on the page (under 3:1) is replaced by the text colour.
+
+Add a language with `contributes.grammars` (a plugin that only does this needs no JavaScript, but something has to turn colouring on):
+
+```json
+"grammars": [{ "language": "nim", "extensions": ["nim", "nims"], "file": "grammars/nim.json" }]
+```
+
+A grammar file is a list of rules tried at every position: the one that starts first wins, and when two start at the same place the one listed first, so list `#[` before `#`.
+
+```json
+{ "language": "nim", "extensions": ["nim"], "ignoreCase": false, "rules": [
+  { "begin": "#\\[", "end": "\\]#", "scope": "comment" },
+  { "match": "#.*$", "scope": "comment" },
+  { "match": "\"(?:\\\\.|[^\"\\\\])*\"", "scope": "string" },
+  { "keywords": ["proc", "let", "var", "if", "else"], "scope": "keyword" } ] }
+```
+
+`match` is a regular expression, `keywords` matches whole words, and `begin`/`end` spans lines (block comments, long strings).
+Scopes can have a suffix (`string.quoted`); only the first word picks the colour. A rule whose regex does not compile, or
+that repeats a group that itself repeats (like `(a+)+`, which can freeze a matcher), is skipped and reported in the plugin log. Lines are
+coloured up to 10,000 characters.
 
 Events (all through `n4m.documents.on(name, fn)`):
 

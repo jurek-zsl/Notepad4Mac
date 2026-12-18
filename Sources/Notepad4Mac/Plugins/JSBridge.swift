@@ -143,6 +143,24 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
             let value = (method == "lineNumbers" ? args.first : (args.count > 1 ? args[1] : nil)) as? Bool ?? true
             DispatchQueue.main.async { PluginManager.shared.setEditorOption(plugin: id, option: option, value: value) }
             return nil
+        case "editor.setLanguage":
+            let wanted = args.first
+            let language: String??
+            if wanted == nil || wanted is NSNull { language = .some(nil) }
+            else if let name = wanted as? String {
+                if name == "auto" { language = .none }
+                else if GrammarStore.shared.registry.grammar(forLanguage: name) != nil { language = .some(name) }
+                else { throw BridgeError("There is no grammar for “\(name)” (see n4m.editor.languages())") }
+            } else { throw BridgeError("Expected a language id, \"auto\" or null") }
+            onMain { ActionRouter.shared.activeController?.editor.setLanguage(language) }
+            return nil
+        case "editor.languages":
+            return GrammarStore.shared.registry.grammars.map { ["language": $0.language, "name": $0.name, "extensions": $0.extensions] as [String: Any] }
+        case "editor.tokenize":
+            let text = try args.string(0, "text"), name = try args.string(1, "language")
+            guard text.utf8.count <= 1_000_000 else { throw BridgeError("n4m.editor.tokenize takes at most 1 MB of text at a time") }
+            guard let grammar = GrammarStore.shared.registry.grammar(forLanguage: name) else { throw BridgeError("There is no grammar for “\(name)” (see n4m.editor.languages())") }
+            return SyntaxTokenizer.tokenize(text: text, grammar: grammar).map { ["start": $0.range.lowerBound, "end": $0.range.upperBound, "scope": $0.scope] as [String: Any] }
         case "editor.gutter.set":
             let layer = try args.string(0, "id")
             let marks: [Int: GutterMark]

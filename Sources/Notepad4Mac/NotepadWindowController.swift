@@ -263,6 +263,9 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     func refreshTitle() {
         let doc = self.doc
+        let ext = doc.url?.pathExtension.lowercased() ?? ""
+        editor.fileExtension = ext
+        PluginManager.shared.documentLanguageSeen(extension: ext)
         window?.title = doc.title
         window?.isDocumentEdited = doc.isDirty
         titleBar.documentName = doc.title

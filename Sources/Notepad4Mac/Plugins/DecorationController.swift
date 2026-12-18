@@ -40,6 +40,13 @@ final class DecorationController: NSObject {
         scheduleApply()
     }
 
+    /// Several looks in one layer (syntax colours). `below` puts it under every other layer.
+    func setSpans(_ key: String, _ spans: [Span], below: Bool = false) {
+        if layers[key] == nil { if below { order.insert(key, at: 0) } else { order.append(key) } }
+        layers[key] = spans
+        scheduleApply()
+    }
+
     func removeLayer(_ key: String) {
         guard layers.removeValue(forKey: key) != nil else { return }
         order.removeAll { $0 == key }

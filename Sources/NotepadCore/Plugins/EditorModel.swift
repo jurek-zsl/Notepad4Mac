@@ -111,7 +111,7 @@ public enum EditorError: Error, Equatable, Sendable {
 
 /// The toggles a plugin can switch with `n4m.editor.setOption(name, bool)`.
 public enum EditorOption: String, CaseIterable, Sendable {
-    case lineNumbers, highlightCurrentLine, matchBrackets, autoIndent, autoCloseBrackets
+    case lineNumbers, highlightCurrentLine, matchBrackets, autoIndent, autoCloseBrackets, syntaxHighlighting
 }
 
 extension RGB {

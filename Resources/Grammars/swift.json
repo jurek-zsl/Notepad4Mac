@@ -1,0 +1,125 @@
+{
+ "language": "swift",
+ "name": "Swift",
+ "extensions": [
+  "swift"
+ ],
+ "rules": [
+  {
+   "match": "//.*$",
+   "scope": "comment"
+  },
+  {
+   "begin": "/\\*",
+   "end": "\\*/",
+   "scope": "comment"
+  },
+  {
+   "begin": "\"\"\"",
+   "end": "\"\"\"",
+   "scope": "string"
+  },
+  {
+   "match": "@\\w+",
+   "scope": "attribute"
+  },
+  {
+   "match": "#\\w+",
+   "scope": "keyword"
+  },
+  {
+   "match": "\"(?:\\\\.|[^\"\\\\])*\"",
+   "scope": "string"
+  },
+  {
+   "keywords": [
+    "associatedtype",
+    "actor",
+    "async",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "continue",
+    "default",
+    "defer",
+    "deinit",
+    "do",
+    "else",
+    "enum",
+    "extension",
+    "fallthrough",
+    "fileprivate",
+    "for",
+    "func",
+    "guard",
+    "if",
+    "import",
+    "in",
+    "indirect",
+    "init",
+    "inout",
+    "internal",
+    "is",
+    "let",
+    "nonisolated",
+    "open",
+    "operator",
+    "override",
+    "precedencegroup",
+    "private",
+    "protocol",
+    "public",
+    "repeat",
+    "rethrows",
+    "return",
+    "self",
+    "Self",
+    "static",
+    "struct",
+    "subscript",
+    "super",
+    "switch",
+    "throw",
+    "throws",
+    "try",
+    "typealias",
+    "var",
+    "where",
+    "while",
+    "some",
+    "any",
+    "as",
+    "lazy",
+    "weak",
+    "unowned",
+    "mutating",
+    "final",
+    "convenience",
+    "required"
+   ],
+   "scope": "keyword"
+  },
+  {
+   "keywords": [
+    "true",
+    "false",
+    "nil"
+   ],
+   "scope": "constant"
+  },
+  {
+   "match": "\\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\b",
+   "scope": "number"
+  },
+  {
+   "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()",
+   "scope": "function"
+  },
+  {
+   "match": "\\b[A-Z][A-Za-z0-9_]*\\b",
+   "scope": "type"
+  }
+ ]
+}

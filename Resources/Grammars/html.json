@@ -1,0 +1,46 @@
+{
+ "language": "html",
+ "name": "HTML",
+ "extensions": [
+  "html",
+  "htm",
+  "xhtml",
+  "vue",
+  "svelte"
+ ],
+ "rules": [
+  {
+   "begin": "<!--",
+   "end": "-->",
+   "scope": "comment"
+  },
+  {
+   "match": "<!DOCTYPE[^>]*>",
+   "scope": "keyword"
+  },
+  {
+   "match": "</?[A-Za-z][\\w:.-]*",
+   "scope": "tag"
+  },
+  {
+   "match": "/?>",
+   "scope": "tag"
+  },
+  {
+   "match": "\"[^\"]*\"",
+   "scope": "string"
+  },
+  {
+   "match": "'[^']*'",
+   "scope": "string"
+  },
+  {
+   "match": "(?<=[\\s\"\\'])[A-Za-z_:@][\\w:.-]*(?=\\s*=)",
+   "scope": "attribute"
+  },
+  {
+   "match": "&#?\\w+;",
+   "scope": "constant"
+  }
+ ]
+}

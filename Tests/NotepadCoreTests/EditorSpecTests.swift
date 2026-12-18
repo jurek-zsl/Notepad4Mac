@@ -61,6 +61,7 @@ final class EditorSpecTests: XCTestCase {
     func testEditorOptionNames() {
         XCTAssertEqual(EditorOption(rawValue: "highlightCurrentLine"), .highlightCurrentLine)
         XCTAssertNil(EditorOption(rawValue: "wordWrap"))
-        XCTAssertEqual(EditorOption.allCases.count, 5)
+        XCTAssertEqual(EditorOption.allCases.count, 6)
+        XCTAssertEqual(EditorOption(rawValue: "syntaxHighlighting"), .syntaxHighlighting)
     }
 }

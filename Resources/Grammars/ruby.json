@@ -1,0 +1,115 @@
+{
+ "language": "ruby",
+ "name": "Ruby",
+ "extensions": [
+  "rb",
+  "rake",
+  "gemspec",
+  "ru"
+ ],
+ "rules": [
+  {
+   "begin": "^=begin\\b",
+   "end": "^=end\\b",
+   "scope": "comment"
+  },
+  {
+   "match": "#.*$",
+   "scope": "comment"
+  },
+  {
+   "match": "\"(?:\\\\.|[^\"\\\\])*\"",
+   "scope": "string"
+  },
+  {
+   "match": "'(?:\\\\.|[^'\\\\])*'",
+   "scope": "string"
+  },
+  {
+   "match": "%[wWiIqQ]?\\{[^}]*\\}",
+   "scope": "string"
+  },
+  {
+   "match": "(?<![\\w:]):[A-Za-z_]\\w*[?!]?",
+   "scope": "constant"
+  },
+  {
+   "match": "@@?\\w+",
+   "scope": "variable"
+  },
+  {
+   "match": "\\$\\w+",
+   "scope": "variable"
+  },
+  {
+   "keywords": [
+    "alias",
+    "and",
+    "begin",
+    "break",
+    "case",
+    "class",
+    "def",
+    "defined?",
+    "do",
+    "else",
+    "elsif",
+    "end",
+    "ensure",
+    "for",
+    "if",
+    "in",
+    "module",
+    "next",
+    "not",
+    "or",
+    "redo",
+    "rescue",
+    "retry",
+    "return",
+    "self",
+    "super",
+    "then",
+    "undef",
+    "unless",
+    "until",
+    "when",
+    "while",
+    "yield",
+    "require",
+    "require_relative",
+    "include",
+    "extend",
+    "attr_accessor",
+    "attr_reader",
+    "attr_writer",
+    "private",
+    "protected",
+    "public",
+    "puts",
+    "raise"
+   ],
+   "scope": "keyword"
+  },
+  {
+   "keywords": [
+    "true",
+    "false",
+    "nil"
+   ],
+   "scope": "constant"
+  },
+  {
+   "match": "\\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\b",
+   "scope": "number"
+  },
+  {
+   "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()",
+   "scope": "function"
+  },
+  {
+   "match": "\\b[A-Z][A-Za-z0-9_]*\\b",
+   "scope": "type"
+  }
+ ]
+}

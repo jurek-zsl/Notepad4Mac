@@ -1,0 +1,48 @@
+{
+ "language": "markdown",
+ "name": "Markdown",
+ "extensions": [
+  "md",
+  "markdown",
+  "mdown"
+ ],
+ "rules": [
+  {
+   "begin": "^\\s*```",
+   "end": "^\\s*```",
+   "scope": "string"
+  },
+  {
+   "match": "^#{1,6}\\s.*$",
+   "scope": "heading"
+  },
+  {
+   "match": "^>.*$",
+   "scope": "comment"
+  },
+  {
+   "match": "`[^`\\n]+`",
+   "scope": "string"
+  },
+  {
+   "match": "\\[[^\\]]*\\]\\([^)]*\\)",
+   "scope": "link"
+  },
+  {
+   "match": "<https?://[^>]+>",
+   "scope": "link"
+  },
+  {
+   "match": "\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__",
+   "scope": "keyword"
+  },
+  {
+   "match": "^\\s*(?:[-*+]|\\d+\\.)(?=\\s)",
+   "scope": "punctuation"
+  },
+  {
+   "match": "^(?:-{3,}|\\*{3,}|_{3,})\\s*$",
+   "scope": "punctuation"
+  }
+ ]
+}
