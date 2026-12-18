@@ -67,6 +67,34 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
             let text = options["text"] as? String ?? "", tip = options["tooltip"] as? String ?? ""
             DispatchQueue.main.async { PluginManager.shared.setStatusItem(plugin: id, id: item, text: text, tooltip: tip) }
             return nil
+        case "ui.panel":
+            let value = JSONValue(any: args.first ?? NSNull())
+            let spec: PanelSpec
+            do { spec = try PanelSpec.parse(pluginID: id, value) } catch { throw BridgeError("n4m.ui.panel: \(Self.describe(error))") }
+            if spec.view.containsHTML, !manifest.permissions.contains(.uiHTML) { throw BridgeError("A web view in a panel needs the \"ui:html\" permission") }
+            DispatchQueue.main.async { PluginManager.shared.setPanel(spec) }
+            return nil
+        case "ui.panelUpdate":
+            let panel = try args.string(0, "panel id")
+            let view: ViewNode
+            do { view = try ViewNode.parse(JSONValue(any: args.count > 1 ? args[1] : NSNull())) } catch { throw BridgeError("panel.update: \(Self.describe(error))") }
+            if view.containsHTML, !manifest.permissions.contains(.uiHTML) { throw BridgeError("A web view in a panel needs the \"ui:html\" permission") }
+            DispatchQueue.main.async { PluginManager.shared.updatePanel(plugin: id, id: panel, view: view) }
+            return nil
+        case "ui.panelShow", "ui.panelHide":
+            let panel = try args.string(0, "panel id"), hide = method == "panelHide"
+            DispatchQueue.main.async { PluginManager.shared.setPanelHidden(plugin: id, id: panel, hidden: hide) }
+            return nil
+        case "ui.panelDispose":
+            let panel = try args.string(0, "panel id")
+            DispatchQueue.main.async { PluginManager.shared.disposePanel(plugin: id, id: panel) }
+            return nil
+        case "window.showRegion":
+            let names = Region.allCases.map(\.rawValue).joined(separator: ", ")
+            guard let region = Region(rawValue: try args.string(0, "region")) else { throw BridgeError("Unknown region (use \(names))") }
+            let visible = args.count > 1 ? (args[1] as? Bool ?? true) : true
+            DispatchQueue.main.async { PluginManager.shared.setRegionVisible(region, visible) }
+            return nil
         case "ui.toast":
             let text = try args.string(0, "message")
             DispatchQueue.main.async { ActionRouter.shared.activeController?.statusBar.flash(text) }
@@ -122,6 +150,17 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
             Self.fetch(args, manifest: manifest, completion)
         default:
             completion(.failure(BridgeError("n4m.\(namespace).\(method) is not available in plugin API \(PluginManifest.currentAPI)")))
+        }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        switch error as? ViewError {
+        case let .missing(field)?: return "“\(field)” is missing"
+        case let .invalid(field)?: return "“\(field)” is not valid"
+        case let .unknownType(type)?: return "there is no view of type “\(type)”"
+        case .tooDeep?: return "the view is nested more than \(ViewNode.maxDepth) levels deep"
+        case .tooMany?: return "the view has more than \(ViewNode.maxNodes) parts"
+        case nil: return error.localizedDescription
         }
     }
 

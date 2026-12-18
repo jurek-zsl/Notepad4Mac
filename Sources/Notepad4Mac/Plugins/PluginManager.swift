@@ -2,6 +2,7 @@ import AppKit
 import NotepadCore
 
 extension Notification.Name {
+    static let pluginPanelsDidChange = Notification.Name("Notepad4Mac.pluginPanelsDidChange")
     /// Plugins were enabled, disabled, reloaded or switched off: menus, status items and key bindings must be rebuilt.
     static let pluginsDidChange = Notification.Name("Notepad4Mac.pluginsDidChange")
     static let pluginLogDidChange = Notification.Name("Notepad4Mac.pluginLogDidChange")
@@ -148,6 +149,7 @@ final class PluginManager {
         bridges = [:]
         started = []
         startOrder = []
+        for id in Set(layout.panels.map(\.pluginID)) { removePanels(of: id) }
         dynamicCommands = []
         statusItems = []
     }
@@ -262,8 +264,10 @@ final class PluginManager {
         runtimes[id] = nil
         bridges[id] = nil
         started.remove(id)
+        startOrder.removeAll { $0 == id }
         dynamicCommands.removeAll { $0.plugin == id }
         statusItems.removeAll { $0.plugin == id }
+        removePanels(of: id)
     }
 
     func uninstall(_ id: String) {
@@ -390,11 +394,55 @@ final class PluginManager {
             if !any, !hide.isEmpty { contributions.append(PluginMenuContribution(menu: "Plugins", entries: [], hide: hide)) }
         }
         menuContributions = contributions
+        for id in Set(layout.panels.map(\.pluginID)) where !live.contains(where: { $0.id == id }) { removePanels(of: id) }   // switched off or quarantined
         loadThemesAndChrome(live: live)
         installKeyMonitor()
         NotificationCenter.default.post(name: .pluginsDidChange, object: nil)
         NotificationCenter.default.post(name: .pluginLogDidChange, object: nil)
     }
+
+    // MARK: panels
+
+    /// Panels from the running plugins, and which regions are shown. Views read this and redraw on `.pluginPanelsDidChange`.
+    private(set) var layout = LayoutModel()
+    private var hiddenPanels: Set<String> = []
+
+    func isPanelHidden(_ panel: PanelSpec) -> Bool { hiddenPanels.contains("\(panel.pluginID)/\(panel.id)") }
+
+    private func panelsChanged() { NotificationCenter.default.post(name: .pluginPanelsDidChange, object: nil) }
+
+    func setPanel(_ spec: PanelSpec) { layout.upsert(spec); hiddenPanels.remove("\(spec.pluginID)/\(spec.id)"); panelsChanged() }
+
+    func updatePanel(plugin: String, id: String, view: ViewNode) {
+        guard var spec = layout.panel(pluginID: plugin, id: id), !spec.view.diff(view).isEmpty else { return }
+        spec.view = view
+        layout.upsert(spec)
+        panelsChanged()
+    }
+
+    func setPanelHidden(plugin: String, id: String, hidden: Bool) {
+        if hidden { hiddenPanels.insert("\(plugin)/\(id)") } else { hiddenPanels.remove("\(plugin)/\(id)") }
+        panelsChanged()
+    }
+
+    func disposePanel(plugin: String, id: String) { layout.remove(pluginID: plugin, id: id); hiddenPanels.remove("\(plugin)/\(id)"); panelsChanged() }
+
+    func removePanels(of plugin: String) {
+        guard layout.panels.contains(where: { $0.pluginID == plugin }) else { return }
+        layout.removeAll(pluginID: plugin)
+        hiddenPanels = hiddenPanels.filter { !$0.hasPrefix(plugin + "/") }
+        panelsChanged()
+    }
+
+    func setRegionVisible(_ region: Region, _ visible: Bool) { layout.setVisible(region, visible); panelsChanged() }
+
+    /// A control in a panel was used: tell the plugin that owns it.
+    func panelEvent(plugin: String, panel: String, node: String, kind: String, value: Any?) {
+        runtimes[plugin]?.emit("ui.event", ["panel": panel, "node": node, "kind": kind, "value": value ?? NSNull()])
+    }
+
+    func pluginFolder(_ id: String) -> URL? { plugins.first { $0.id == id }?.folder }
+    func pluginAllowsHTML(_ id: String) -> Bool { plugins.first { $0.id == id }?.manifest?.permissions.contains(.uiHTML) == true }
 
     // MARK: themes and chrome
 

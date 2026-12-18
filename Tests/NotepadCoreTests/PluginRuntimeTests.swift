@@ -170,6 +170,28 @@ final class PluginRuntimeTests: XCTestCase {
         XCTAssertTrue(host.has("storage", "set", ["clicked", "yes"]))
     }
 
+    func testPanelHandlersStayInJavaScriptAndReceiveEvents() throws {
+        let host = MockHost()
+        let rt = try make("""
+        var p = n4m.ui.panel({ id: 'files', region: 'left', title: 'Files', view: { type: 'text', text: 'x' },
+          onSelect: function (node, value) { n4m.storage.set('selected', node + ':' + value); },
+          onClick: function (node) { n4m.storage.set('clicked', node); } });
+        p.update({ type: 'text', text: 'y' }); p.hide(); p.show(); p.dispose();
+        n4m.ui.panel({ id: 'again', region: 'left', title: 'Again', view: { type: 'separator' },
+          onClick: function (node) { n4m.storage.set('clicked', node); } });
+        """, host: host)
+        rt.load(); rt.waitForIdle()
+        XCTAssertEqual(rt.state, .running)
+        let ui = host.calls.filter { $0.ns == "ui" }.map(\.method)
+        XCTAssertEqual(ui, ["panel", "panelUpdate", "panelHide", "panelShow", "panelDispose", "panel"])
+        XCTAssertFalse(host.calls.first { $0.method == "panel" }?.args.joined().contains("function") ?? true, "functions never cross to the app")
+        rt.emit("ui.event", ["panel": "again", "node": "go", "kind": "click", "value": NSNull()]); rt.waitForIdle()
+        XCTAssertTrue(host.has("storage", "set", ["clicked", "go"]))
+        // A disposed panel no longer gets events.
+        rt.emit("ui.event", ["panel": "files", "node": "n", "kind": "select", "value": "v"]); rt.waitForIdle()
+        XCTAssertFalse(host.calls.contains { $0.method == "set" && $0.args.first == "selected" })
+    }
+
     func testSetTimeoutFiresAndClearTimeoutCancels() throws {
         let host = MockHost()
         let rt = try make("setTimeout(function () { n4m.storage.set('t', 'fired'); }, 30); var id = setTimeout(function () { n4m.storage.set('t', 'cancelled'); }, 30); clearTimeout(id);", host: host)

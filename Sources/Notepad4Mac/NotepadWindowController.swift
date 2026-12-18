@@ -17,6 +17,8 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     private var statusBarTopPin: NSLayoutConstraint!
     private var editorTopPlain, editorTopBelowStatus, editorBottomAboveStatus, editorBottomPlain: NSLayoutConstraint!
     private var statusBarAtTop = false
+    /// The editor sits in the middle of this; plugin panels (side bars, bottom panel…) are drawn around it.
+    private let regions = RegionLayoutView()
     /// Container below the menu strip for the editor and status bar.
     var contentArea: NSView { content }
 
@@ -193,7 +195,13 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func showEditor() {
-        let v = editor.view
+        let v = regions
+        regions.center.addSubview(editor.view)
+        editor.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            editor.view.topAnchor.constraint(equalTo: regions.center.topAnchor), editor.view.bottomAnchor.constraint(equalTo: regions.center.bottomAnchor),
+            editor.view.leadingAnchor.constraint(equalTo: regions.center.leadingAnchor), editor.view.trailingAnchor.constraint(equalTo: regions.center.trailingAnchor),
+        ])
         content.addSubview(v, positioned: .below, relativeTo: statusBar)
         editorTopPlain = v.topAnchor.constraint(equalTo: content.topAnchor)
         editorTopBelowStatus = v.topAnchor.constraint(equalTo: statusBar.bottomAnchor)

@@ -1,0 +1,14 @@
+{
+  "id": "dev.example.sidebar-demo",
+  "name": "Sidebar Demo",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Notepad4Mac",
+  "description": "A left sidebar with a button, a list and a tree, and a bottom panel, to show what panels can do.",
+  "main": "main.js",
+  "permissions": ["window"],
+  "contributes": {
+    "commands": [{ "id": "sidebar.toggle", "title": "Toggle Demo Sidebar" }],
+    "menus": { "Plugins": [{ "command": "sidebar.toggle", "separatorBefore": true }] }
+  }
+}

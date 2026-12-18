@@ -70,4 +70,20 @@ final class ExamplePluginsTests: XCTestCase {
         runtime.emit("documents.change", ["id": "d"]); runtime.waitForIdle()
         XCTAssertTrue(host.calls.contains { $0.ns == "ui" && $0.method == "statusItem" && $0.args.joined().contains("3") })
     }
+
+    func testSidebarDemoOpensPanelsAndRefreshesOnClick() throws {
+        let host = MockHost()
+        let (manifest, runtime) = try start(examples.appendingPathComponent("sidebar-demo"), host: host)
+        XCTAssertEqual(runtime.state, .running)
+        XCTAssertEqual(manifest.permissions, [.window], "panels need no permission; only showRegion does")
+        let opened = host.calls.filter { $0.ns == "ui" && $0.method == "panel" }
+        XCTAssertEqual(opened.count, 2)
+        XCTAssertTrue(opened[0].args.joined().contains("left"))
+        XCTAssertTrue(opened[1].args.joined().contains("bottom"))
+        runtime.emit("ui.event", ["panel": "demo", "node": "count", "kind": "click", "value": NSNull()]); runtime.waitForIdle()
+        XCTAssertTrue(host.calls.contains { $0.method == "panelUpdate" && $0.args.joined().contains("Clicked 1 times") })
+        runtime.runCommand("sidebar.toggle", args: []); runtime.waitForIdle()
+        XCTAssertTrue(host.has("window", "showRegion", ["left", "0"]))
+        XCTAssertTrue(host.has("window", "showRegion", ["bottom", "0"]))
+    }
 }

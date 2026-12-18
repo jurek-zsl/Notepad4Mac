@@ -394,9 +394,27 @@ public final class PluginRuntime: @unchecked Sendable {
       };
       ['window', 'documents', 'editor', 'files', 'process', 'net', 'clipboard', 'storage', 'settings', 'workspace'].forEach(function (ns) { n4m[ns] = namespace([ns]); });
       // n4m.ui is the generic namespace plus statusItem, whose onClick function stays here (functions cannot cross to the app).
-      var clickHandlers = {}, ui = namespace(['ui']);
+      var clickHandlers = {}, panelHandlers = {}, ui = namespace(['ui']);
+      var panelEvents = { select: 'onSelect', click: 'onClick', change: 'onChange', submit: 'onSubmit', expand: 'onExpand', contextMenu: 'onContextMenu' };
       n4m.ui = new Proxy(ui, {
         get: function (target, prop) {
+          if (prop === 'panel') {
+            // Like status items, a panel's handlers (onSelect, onClick, onChange, onSubmit, onExpand, onContextMenu) stay in JavaScript.
+            return function (options) {
+              var plain = {}, handlers = {}; options = options || {};
+              Object.keys(options).forEach(function (k) { if (typeof options[k] === 'function') handlers[k] = options[k]; else plain[k] = options[k]; });
+              var id = plain.id;
+              panelHandlers[id] = handlers;
+              rawCall('ui', 'panel', [plain]);
+              return {
+                id: id,
+                update: function (view) { return rawCall('ui', 'panelUpdate', [id, view]); },
+                show: function () { return rawCall('ui', 'panelShow', [id]); },
+                hide: function () { return rawCall('ui', 'panelHide', [id]); },
+                dispose: function () { delete panelHandlers[id]; return rawCall('ui', 'panelDispose', [id]); }
+              };
+            };
+          }
           if (prop !== 'statusItem') return target[prop];
           return function (id, options) {
             var plain = {}; options = options || {};
@@ -415,6 +433,10 @@ public final class PluginRuntime: @unchecked Sendable {
       global.__n4m_dispatch = function (event, payload) {
         if (event === 'ui.statusItemClick' && payload && clickHandlers[payload.id]) {
           try { clickHandlers[payload.id](); } catch (e) { rawLog('error', String(e && e.message || e)); }
+        }
+        if (event === 'ui.event' && payload && panelHandlers[payload.panel]) {
+          var handler = panelHandlers[payload.panel][panelEvents[payload.kind]];
+          if (typeof handler === 'function') { try { handler(payload.node, payload.value); } catch (e) { rawLog('error', String(e && e.message || e)); } }
         }
         var l = listeners[event]; if (!l) return;
         l.slice().forEach(function (fn) { try { fn(payload); } catch (e) { rawLog('error', String(e && e.message || e)); } });

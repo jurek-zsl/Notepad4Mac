@@ -6,7 +6,7 @@ plugin is a folder with a `plugin.json` and, if it does anything beyond declarin
 runs that JavaScript on the JavaScriptCore engine that ships with macOS, so there is nothing to install and nothing
 extra in the app. No engine is started until a plugin that needs one is turned on.
 
-> **This page covers plugin API version 1 as it stands in this build.** Sections for side panels and the editor (gutter,
+> **This page covers plugin API version 1 as it stands in this build.** Sections for the editor (gutter,
 > highlighting, tabs) are added as those features land.
 
 ## Your first plugin in two minutes
@@ -161,6 +161,51 @@ A plugin with only a `themes` entry needs no JavaScript and no permission. Each 
 
 A word that is not in the list is ignored. If several plugins set the same key, the one turned on last wins and the
 log says so.
+
+## Panels
+
+A panel is a piece of the window that your plugin draws: a sidebar, a strip under the editor, an icon in the activity bar.
+You describe what it shows as plain data and the app draws it with the current theme, so it looks right in every skin.
+
+```js
+var panel = n4m.ui.panel({
+  id: 'files', region: 'left', title: 'Files', icon: 'folder',
+  view: { type: 'list', id: 'l', rows: [{ id: 'a', title: 'First' }, { id: 'b', title: 'Second' }] },
+  onSelect: function (node, value) { /* a row was chosen: node is its id */ },
+  onClick:  function (node) { /* a button, or a double-clicked row */ }
+});
+panel.update(newView);   // send the whole new description; what the user did in it (selection, open folders, typing, scroll) is kept
+panel.hide(); panel.show(); panel.dispose();
+n4m.window.showRegion('bottom', false);   // needs the "window" permission
+```
+
+`region` is `activityBar` (an icon strip; choosing one fills the left sidebar), `left`, `right`, `bottom` or `top`. Several panels in
+one region get tabs in its header. The lines between a region and the editor can be dragged, and the sizes are remembered.
+
+| `type` | Fields |
+| --- | --- |
+| `stack` | `axis` (`vertical`, `horizontal`), `spacing`, `children` |
+| `split` | `axis`, `children`: parts with a draggable line between them |
+| `scroll` | `child` |
+| `text` | `text`, `style` (`body`, `title`, `dim`, `mono`, `bold`) |
+| `button` | `id`, `title` |
+| `input` | `id`, `placeholder`, `text` |
+| `list` | `id`, `rows`: `{id, title, subtitle?, icon?, badge?}` |
+| `tree` | `id`, `nodes`: `{id, title, icon?, expanded?, expandable?, children?}` |
+| `tabs` | `id`, `selected?`, `tabs`: `{id, title, view}` |
+| `progress` | `value` from 0 to 1, or leave it out for a moving bar |
+| `image` | `src`: a path inside your plugin folder |
+| `separator` | |
+| `html` | `html`: a web view (needs `ui:html`; no scripts, no network) |
+
+Handlers you can pass to `n4m.ui.panel`: `onSelect`, `onClick`, `onChange` and `onSubmit` (an `input`: the text is the second
+argument), `onExpand` (a `tree` node was opened, so you can fill in `expandable` nodes) and `onContextMenu`. Each gets
+`(nodeId, value)`. Icons are a name (`folder`, `file`, or any SF Symbol) or a picture path inside your plugin folder.
+
+A view may be nested 24 levels and have 5000 parts; a bigger one is refused with an error in the log. When your plugin is switched
+off or stopped, its panels go away with it.
+
+See `Examples/Plugins/sidebar-demo`.
 
 ## Permissions
 
