@@ -415,6 +415,7 @@ final class PluginManager {
         let focused = textView != nil && NSApp.keyWindow?.firstResponder === textView
         let selected = (textView?.selectedRange().length ?? 0) > 0
         return ["editorFocus": focused ? "true" : "false", "hasSelection": selected ? "true" : "false",
+                "documentDirty": controller?.doc.isDirty == true ? "true" : "false",
                 "language": controller?.doc.url?.pathExtension.lowercased() ?? ""]
     }
 

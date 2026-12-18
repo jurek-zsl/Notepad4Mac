@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Plugins:** a plugin system. A plugin is a folder or `.n4mplugin` file with a `plugin.json` and optional
+  JavaScript (JavaScriptCore, no new dependency; an engine only exists while a plugin is on). Plugins can add
+  commands, menu items and menus, shortcuts with `when` conditions, status bar items and settings, edit the
+  document, and with a permission read and write files, run programs, use the clipboard and reach named `https`
+  hosts. Turning a plugin on shows what it asks for; asking for more later asks again; a plugin that loops or hangs
+  is switched off and never blocks the editor. New **Plugins** menu (Manage, Install, Open Folder, Reload, Log),
+  `Scripts/pack-plugin.sh`, `Examples/Plugins/` and [`docs/making-plugins.md`](docs/making-plugins.md).
+  `NOTEPAD_NOPLUGINS=1` starts with every plugin off.
+
 ## 1.2.0
 
 - **Find and Replace** now use the app's own flat controls and follow light, dark and every skin (also with a skin's

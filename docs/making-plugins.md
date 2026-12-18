@@ -1,0 +1,209 @@
+# Making plugins
+
+A plugin changes what Notepad4Mac does: it can add commands, menu items, keyboard shortcuts and status bar items, react
+to what you type, run programs, read files, and (with a theme or chrome setting) change how the whole window looks. A
+plugin is a folder with a `plugin.json` and, if it does anything beyond declaring things, a JavaScript file. The app
+runs that JavaScript on the JavaScriptCore engine that ships with macOS, so there is nothing to install and nothing
+extra in the app. No engine is started until a plugin that needs one is turned on.
+
+> **This page covers plugin API version 1 as it stands in this build.** Sections for themes, window chrome, side panels,
+> the editor (gutter, highlighting, tabs) are added as those features land.
+
+## Your first plugin in two minutes
+
+```bash
+mkdir -p ~/Library/Application\ Support/Notepad4Mac/Plugins/hello
+cd ~/Library/Application\ Support/Notepad4Mac/Plugins/hello
+```
+
+`plugin.json`:
+
+```json
+{
+  "id": "com.you.hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "main": "main.js",
+  "contributes": {
+    "commands": [{ "id": "hello.say", "title": "Say Hello" }],
+    "keybindings": [{ "command": "hello.say", "key": "cmd+shift+h" }],
+    "menus": { "Plugins": [{ "command": "hello.say" }] }
+  }
+}
+```
+
+`main.js`:
+
+```js
+n4m.commands.register('hello.say', function () {
+  n4m.ui.toast('Hello from my plugin');
+});
+```
+
+Choose **Plugins > Reload All Plugins**, then **Plugins > Manage Plugins…**, tick *Hello*, and accept the dialog. The
+command is in the Plugins menu and on `⇧⌘H`. Saving `main.js` or `plugin.json` reloads a running plugin by itself.
+
+More complete examples are in [`Examples/Plugins/`](../Examples/Plugins): `hello-command` (the above plus a word count)
+and `word-goal` (a status bar item, a setting, a prompt).
+
+## Where plugins live, and how people get them
+
+- **Folder:** `~/Library/Application Support/Notepad4Mac/Plugins/<id>/`. *Plugins > Open Plugins Folder* shows it.
+- **Package:** a `.n4mplugin` file is a zip of the plugin folder. *Plugins > Install Plugin…* takes a package or a
+  folder, checks it (below), and copies it into the plugins folder. Double-checking is the app's job; it never runs
+  anything while installing.
+- **`Scripts/pack-plugin.sh my-plugin/`** checks a folder against the limits and writes `my-plugin.n4mplugin`.
+  `--install` also copies it into the plugins folder, and `--watch` does that again on every save.
+
+Limits: `plugin.json` at most 256 KB; at most 256 files and 32 MB in all; `main.js` at most 4 MB; no symbolic links;
+paths inside the package never leave the folder. A package that breaks a rule is refused whole.
+
+## plugin.json
+
+| Key | Meaning |
+|---|---|
+| `id` | Required. 1–100 characters of lowercase letters, digits, `.` and `-` (for example `com.you.hello`). It is also the folder name. |
+| `name`, `version` | Required. Shown in Manage Plugins. |
+| `apiVersion` | Required. `1`. A plugin that needs a newer API is listed but cannot be turned on, with the reason. |
+| `author`, `description` | Optional, shown in the consent dialog. |
+| `main` | The JavaScript file, inside the folder. Leave it out for a plugin that only declares things. |
+| `activate` | `"startup"` (default) runs `main` when Notepad4Mac starts; `"onCommand"` waits until one of the plugin's commands is first used. |
+| `permissions` | What the plugin may do; see [Permissions](#permissions). |
+| `hosts` | Internet hosts a plugin with the `network` permission may reach, such as `["api.github.com", "*.example.com"]`. |
+| `contributes` | What the plugin adds; see below. |
+
+A `plugin.json` with a mistake does not crash anything: the plugin shows up in Manage Plugins as unusable with a
+one-line reason, and the same text is in *Plugins > Show Plugin Log*.
+
+### contributes
+
+```json
+"contributes": {
+  "commands":    [{ "id": "hello.say", "title": "Say Hello" }],
+  "keybindings": [{ "command": "hello.say", "key": "cmd+shift+h", "when": "editorFocus" }],
+  "menus": {
+    "Plugins": [{ "command": "hello.say", "separatorBefore": true }],
+    "Tools":   [{ "command": "hello.say" }],
+    "hide":    ["newWindow"]
+  },
+  "statusItems": [{ "id": "hello.status", "align": "right" }],
+  "settings":    { "greeting": { "type": "string", "default": "Hello", "label": "Greeting" } }
+}
+```
+
+- **commands:** an `id` (anything unique; prefix it with your plugin's name) and the `title` shown in menus. A command
+  does nothing until `main.js` registers a function for it with `n4m.commands.register`.
+- **keybindings:** `key` is modifiers and a key joined with `+`: `cmd`, `ctrl`, `alt`, `shift`, then a letter, digit,
+  `f1`–`f12` or a named key (`enter`, `tab`, `space`, `escape`, `up`, `down`, `left`, `right`, `delete`). A plain letter
+  needs `cmd` or `ctrl`. `when` is optional (below). A shortcut a built-in command already uses is ignored unless the
+  plugin has the `keys:override` permission (and only the first plugin that has it gets a given built-in shortcut). When
+  several bindings share a shortcut and their `when` clauses allow it, the first one wins (plugins are ordered by folder
+  name). Every refusal is in the log.
+- **menus:** keys are menu names. `File`, `Edit`, `Format`, `View`, `Plugins` and `Help` are the built-in menus; any
+  other name creates a new menu, placed just before *Plugins*. `separatorBefore` draws a line above the item. `hide` takes
+  built-in action names (`newWindow`, `print`, `timeDate`, …) and needs the `window` permission; the Plugins menu itself can never be hidden.
+- **statusItems:** reserves a slot (`"left"` or `"right"`) in the status bar. The plugin sets its text with
+  `n4m.ui.statusItem`.
+- **settings:** `type` is `string`, `number`, `boolean` or `choice`. Manage Plugins draws a settings form from this list;
+  the plugin reads values with `n4m.settings.get`. Values are kept per plugin and survive updates.
+
+**`when` clauses** combine names with `&&`, `!`, `==` and `!=`: `editorFocus`, `hasSelection`, `documentDirty`,
+`language == md`, `!hasSelection && editorFocus`. `language` is the file's extension in lowercase. An unknown name is false.
+
+## Permissions
+
+A plugin gets nothing it did not ask for, and the user sees the list before turning it on. Turning it on is a decision
+about a program: a plugin with `process` or `files:write` can do what you can do in a terminal. **If a plugin asks for
+more later, it is off until you accept again.**
+
+| Permission | What it allows |
+|---|---|
+| *(none)* | Commands, menus, shortcuts, status items, settings, reading and editing the current document, `n4m.storage`, toasts and dialogs |
+| `window` | Restyle or hide window chrome, hide built-in menu items |
+| `files:read` | `n4m.files.read`, `list`, `stat`, `exists` |
+| `files:write` | `n4m.files.write`, `mkdir`, `rename`, `remove` (moves to the Trash) |
+| `process` | `n4m.process.run` |
+| `network` | `n4m.net.fetch` to the hosts in `hosts` only, over `https` |
+| `clipboard` | `n4m.clipboard.read` and `write` |
+| `keys:override` | Shortcuts that replace built-in ones |
+| `ui:html` | Web pages in panels |
+
+Calling something without the permission throws an `Error` in your script and writes a line to the log; it never
+silently succeeds.
+
+## The JavaScript API
+
+Plugins get one global, `n4m`. It is ordinary modern JavaScript (`let`, `const`, arrow functions, `Promise`,
+`setTimeout`, `setInterval`, `JSON`, `console.log`) with no `require`, no DOM and no Node. `console.log` goes to the
+plugin log.
+
+Offsets into a document are **UTF-16 units** (what `String.length` and `slice` use), so they line up with your
+strings, emoji included. Line numbers start at 1.
+
+Calls that finish at once return their value. Calls that wait for the disk, a program, the network or the user return a
+`Promise`: `n4m.files.*`, `n4m.process.run`, `n4m.net.fetch`, `n4m.ui.prompt`, `n4m.ui.confirm`, `n4m.ui.quickPick`.
+
+```js
+// commands
+n4m.commands.register(id, fn)             // fn(...args)
+n4m.commands.execute(id, ...args)         // run any plugin command
+
+// documents and the editor (the window in front)
+n4m.documents.current()                   // { id, path, title, text, language, dirty, selection:{start,end}, lineCount }
+n4m.documents.list()                      // [current]
+n4m.documents.open(path)                  // opens a file the way File > Open does
+n4m.documents.save()                      // true if saved
+n4m.editor.getText()
+n4m.editor.selection()                    // { start, end }
+n4m.editor.setSelection(start, end)
+n4m.editor.insert(text)                   // at the cursor, replacing the selection; one undo step
+n4m.editor.replace(start, end, text)      // one undo step
+
+// interface
+n4m.ui.toast(text)                        // a short message in the status bar
+n4m.ui.statusItem(id, { text, tooltip, onClick })
+n4m.ui.prompt(message, placeholder?, initial?)   // Promise: the text, or null
+n4m.ui.confirm(message)                          // Promise: true or false
+n4m.ui.quickPick(items, { placeholder })         // items: strings or {label, detail}; Promise: index or null
+n4m.window.current()                      // { id, title }
+
+// settings and storage
+n4m.settings.get(name) / set(name, value) / all()      // declared in plugin.json
+n4m.settings.on('change', fn)                           // fn({key, value})
+n4m.storage.get(key) / set(key, value) / remove(key)    // any JSON value, 1 MB per plugin
+
+// permissioned
+n4m.files.read(path) / write(path, text) / list(path) / stat(path) / exists(path) / mkdir(path) / rename(from, to) / remove(path)
+n4m.process.run(command, args?, { cwd, timeout, stdin })    // Promise: { code, stdout, stderr, timedOut }
+n4m.net.fetch(url, { method, headers, body })               // Promise: { status, body }
+n4m.clipboard.read() / write(text)
+```
+
+Paths must be absolute or start with `~`. `process.run` finds programs on `PATH` plus Homebrew's folders, has a 60 s
+default `timeout` and keeps at most 8 MB of output. `net.fetch` refuses anything that is not `https`, any host outside
+`hosts`, and any redirect that leaves `hosts`.
+
+Errors from a rejected Promise or a thrown exception are caught, logged, and shown in the log window with the plugin's
+name; one plugin's mistake never stops another plugin or the editor.
+
+### Safety you can rely on
+
+- A plugin runs in its own engine on its own thread. The editor never waits for it.
+- A callback that runs longer than 2 seconds gets a warning; a second long one, or one past 4 seconds, **switches the
+  plugin off for the rest of the session** and says so in Manage Plugins. (JavaScriptCore cannot interrupt a script, so
+  the stuck thread is simply left alone until you quit.) *Plugins > Reload All Plugins* tries again.
+- **Safe mode:** start the app with `NOTEPAD_NOPLUGINS=1` and no plugin is loaded or shown as on.
+- A plugin never writes anywhere you did not give it `files:write` for, and consent is stored by what a plugin asks
+  for, so an update that only changes code does not ask again but an update that asks for more does.
+
+## Developing
+
+- Edit in the plugins folder, or use `Scripts/pack-plugin.sh my-plugin/ --watch`. A running plugin reloads one second
+  after you save.
+- *Plugins > Show Plugin Log* shows `console.log` output and errors.
+- Debug switches (environment variables): `NOTEPAD_PLUGINSDIR=/folder` reads plugins from another folder (and skips
+  seeding bundled ones); `NOTEPAD_PLUGINS=id,id` turns those plugins on for this run without the dialog and remembers
+  nothing; `NOTEPAD_PLUGINLIMIT=0.5` shortens the time limit (seconds) for testing a runaway loop;
+  `NOTEPAD_PLUGINREPORT=/file.txt` writes each plugin's status and the number of running engines after two seconds
+  (`NOTEPAD_EXIT_AFTER_REPORT=1` then quits). `Scripts/check-plugins.sh` uses all of these.
