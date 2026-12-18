@@ -14,7 +14,7 @@ enum ConsentPanel {
             lines.append("It asks for no special permissions.")
         } else {
             lines.append("It asks to:")
-            lines += manifest.permissions.map { "•  " + $0.summary }
+            lines += manifest.permissionSummaries.map { "•  " + $0 }
             if manifest.permissions.contains(.network) {
                 lines.append(manifest.hosts.isEmpty ? "    (no internet hosts are listed, so it cannot connect anywhere)" : "    Hosts: " + manifest.hosts.joined(separator: ", "))
             }

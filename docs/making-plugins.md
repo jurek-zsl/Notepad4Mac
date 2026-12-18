@@ -70,6 +70,7 @@ paths inside the package never leave the folder. A package that breaks a rule is
 | `activate` | `"startup"` (default) runs `main` when Notepad4Mac starts; `"onCommand"` waits until one of the plugin's commands is first used; `"onLanguage:swift"` waits until a file of that language is in front (a language id from a grammar, or a file extension). |
 | `tabs` | `true` lets a window hold several documents as tabs (needs the `window` permission); see [Tabs](#tabs). |
 | `permissions` | What the plugin may do; see [Permissions](#permissions). |
+| `fileScope` | `"any"` (default) lets `files:read` / `files:write` reach any file you can; `"workspace"` limits them to the folders the user opens for the plugin with `n4m.workspace.openFolder()`. See [Workspace folders](#workspace-folders). |
 | `hosts` | Internet hosts a plugin with the `network` permission may reach, such as `["api.github.com", "*.example.com"]`. |
 | `contributes` | What the plugin adds; see below. |
 
@@ -303,10 +304,10 @@ more later, it is off until you accept again.**
 | Permission | What it allows |
 |---|---|
 | *(none)* | Commands, menus, shortcuts, status items, settings, themes, reading and editing the current document, `n4m.storage`, toasts and dialogs |
-| `window` | Window chrome (title bar, menu strip, status bar, borderless), hide built-in menu items |
+| `window` | Window chrome (title bar, menu strip, status bar, borderless), tabs, showing and hiding regions, `n4m.ui.setTheme`, `n4m.editor.setFont` |
 | `files:read` | `n4m.files.read`, `list`, `stat`, `exists` |
 | `files:write` | `n4m.files.write`, `mkdir`, `rename`, `remove` (moves to the Trash) |
-| `process` | `n4m.process.run` |
+| `process` | `n4m.process.run`. A program a plugin starts is not limited by `fileScope`: it can do what you can do in a terminal. |
 | `network` | `n4m.net.fetch` to the hosts in `hosts` only, over `https` |
 | `clipboard` | `n4m.clipboard.read` and `write` |
 | `keys:override` | Shortcuts that replace built-in ones |
@@ -314,6 +315,31 @@ more later, it is off until you accept again.**
 
 Calling something without the permission throws an `Error` in your script and writes a line to the log; it never
 silently succeeds.
+
+## Workspace folders
+
+A plugin that edits projects asks the user for a folder instead of for your whole disk. Set `"fileScope": "workspace"`
+and call `n4m.workspace.openFolder()`: the user picks a folder in the normal Open panel, and from then on `n4m.files.*`
+works inside that folder (and the others they added) and **nowhere else**. A path outside, a `..` that climbs out, or
+a symbolic link that leads out is refused with an error. The consent dialog says so in plain words
+(“Read files in the folders you open for it”). The folders are remembered for the plugin; `removeFolder` forgets one.
+
+## NoteCode
+
+NoteCode (`Resources/Plugins/notecode`) is a full code editor built only from what this page describes. It is bundled
+with the app, off until you turn it on in *Plugins > Manage Plugins*. It is worth reading as a larger example:
+
+- an **Explorer** in the activity bar (open a folder; new file, new folder, rename, move to Trash, reveal in Finder),
+  **Search** across the folder, and a **Run** panel for build and test commands with your own tasks list;
+- tabs, line numbers, syntax colours, current-line highlight, bracket matching, auto-indent and auto-close;
+- ⌘P go to file, ⇧⌘P command palette, ⇧⌘F find in files, ⌘/ toggle comment, ⌘] and ⌘[ indent and outdent,
+  ⇧⌥↓ duplicate line, ⌥↑ and ⌥↓ move line, ⌃G go to line, ⌘B and ⌘J show and hide the side and bottom panels;
+- the Dark+ and Light+ themes, a code font, and the title bar kept native with the menu strip hidden.
+
+It uses `fileScope: "workspace"`, so it can only read and write inside folders you opened for it. Its `process`
+permission is what lets the Run panel start your build tools. Every setting (tab size, spaces or tabs, font, theme,
+excluded folders, tasks) is in the plugin's settings, and everything above is plain JavaScript in `main.js` that you
+can copy and change.
 
 ## The JavaScript API
 
@@ -331,6 +357,7 @@ Calls that finish at once return their value. Calls that wait for the disk, a pr
 // commands
 n4m.commands.register(id, fn)             // fn(...args)
 n4m.commands.execute(id, ...args)         // run any plugin command
+n4m.commands.list()                       // [{ id, title }] of every command from every running plugin, for command palettes
 
 // documents and the editor (the window in front)
 n4m.documents.current()                   // { id, path, title, text, language, dirty, selection:{start,end}, lineCount }
@@ -349,12 +376,21 @@ n4m.editor.setOption(name, on)
 n4m.editor.gutter.set(id, marks) / clear(id?)
 n4m.documents.on('change' | 'open' | 'close' | 'save' | 'activate', fn)
 
+n4m.editor.setFont(name, size)            // the editor font (needs `window`); the user's own choice still wins
+n4m.editor.setLanguage(id | 'auto') / languages() / tokenize(line, id)    // see "Syntax colours"
+
+// workspace folders (see "Workspace folders")
+n4m.workspace.openFolder()                // Promise: the folder the user picked, or null
+n4m.workspace.folders() / removeFolder(path)
+n4m.workspace.reveal(path)                // show in Finder
+
 // interface
 n4m.ui.toast(text)                        // a short message in the status bar
 n4m.ui.statusItem(id, { text, tooltip, onClick })
 n4m.ui.prompt(message, placeholder?, initial?)   // Promise: the text, or null
 n4m.ui.confirm(message)                          // Promise: true or false
 n4m.ui.quickPick(items, { placeholder })         // items: strings or {label, detail}; Promise: index or null
+n4m.ui.setTheme(id | null)                // switch to one of your themes (a bare id means yours) or back to the app's own; needs `window`
 n4m.window.current()                      // { id, title }
 
 // settings and storage

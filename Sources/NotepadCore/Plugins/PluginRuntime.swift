@@ -154,6 +154,8 @@ public final class PluginRuntime: @unchecked Sendable {
         case "net": return .network
         case "clipboard": return .clipboard
         case "window": return ["setChrome", "showRegion", "enableTabs"].contains(method) ? .window : nil
+        case "ui": return method == "setTheme" ? .window : nil
+        case "editor": return method == "setFont" ? .window : nil
         default: return nil
         }
     }

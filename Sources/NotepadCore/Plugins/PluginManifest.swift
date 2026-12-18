@@ -100,6 +100,8 @@ public struct PluginManifest: Equatable, Sendable {
     public var tabs = false
     /// Host names `n4m.net.fetch` may reach (`example.com`, or `*.example.com` for its subdomains). Needs the `network` permission.
     public var hosts: [String] = []
+    /// `"fileScope": "workspace"` limits `n4m.files.*` to the folders the user opened for the plugin; the default is every file.
+    public var fileScope: FileScope = .any
     public var contributes = PluginContributions()
 
     public static func parse(_ data: Data, supportedAPI: Int = PluginManifest.currentAPI) throws -> PluginManifest {
@@ -157,6 +159,10 @@ public struct PluginManifest: Equatable, Sendable {
                 guard let host = item.string?.lowercased(), isValid(host: host) else { throw ManifestError.invalid("hosts") }
                 if !m.hosts.contains(host) { m.hosts.append(host) }
             }
+        }
+        if let value = root["fileScope"] {
+            guard let s = value.string, let scope = FileScope(rawValue: s) else { throw ManifestError.invalid("fileScope") }
+            m.fileScope = scope
         }
         if let value = root["tabs"] {
             guard let b = value.bool else { throw ManifestError.invalid("tabs") }

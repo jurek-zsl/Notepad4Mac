@@ -53,7 +53,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     private static let defaultFont = NSFont(name: "Menlo", size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
     /// Set once the user picks a font in Format > Font; until then the skin may supply the editor font.
     private var chosenFont: NSFont?
-    var editorFont: NSFont { chosenFont ?? SkinFont.editor ?? Self.themeFont ?? Self.defaultFont }
+    var editorFont: NSFont { chosenFont ?? PluginManager.shared.editorFont ?? SkinFont.editor ?? Self.themeFont ?? Self.defaultFont }
 
     /// The editor font a plugin theme asks for (a name, a size, or both); a name that is not installed is ignored.
     private static var themeFont: NSFont? {
@@ -136,6 +136,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.applyChrome()
             self?.setTabsEnabled(PluginManager.shared.tabsEnabled)
+            if self?.chosenFont == nil { self?.applyViewSettings() }   // a plugin can supply the editor font
         }
         NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { [weak self] _ in self?.applyWindowSettings() }
         NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] _ in

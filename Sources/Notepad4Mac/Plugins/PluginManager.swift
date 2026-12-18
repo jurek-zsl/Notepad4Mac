@@ -270,6 +270,7 @@ final class PluginManager {
         startOrder.removeAll { $0 == id }
         optionValues[id] = nil
         tabRequests.remove(id)
+        if pluginFonts.contains(where: { $0.plugin == id }) { pluginFonts.removeAll { $0.plugin == id }; DispatchQueue.main.async { NotificationCenter.default.post(name: .pluginsDidChange, object: nil) } }
         NotificationCenter.default.post(name: .pluginEditorStateDidChange, object: nil, userInfo: ["plugin": id])
         dynamicCommands.removeAll { $0.plugin == id }
         statusItems.removeAll { $0.plugin == id }
@@ -439,7 +440,9 @@ final class PluginManager {
 
     func isPanelHidden(_ panel: PanelSpec) -> Bool { hiddenPanels.contains("\(panel.pluginID)/\(panel.id)") }
 
-    private func panelsChanged() { NotificationCenter.default.post(name: .pluginPanelsDidChange, object: nil) }
+    private func panelsChanged(reveal key: String? = nil) {
+        NotificationCenter.default.post(name: .pluginPanelsDidChange, object: nil, userInfo: key.map { ["reveal": $0] })
+    }
 
     func setPanel(_ spec: PanelSpec) { layout.upsert(spec); hiddenPanels.remove("\(spec.pluginID)/\(spec.id)"); panelsChanged() }
 
@@ -452,7 +455,7 @@ final class PluginManager {
 
     func setPanelHidden(plugin: String, id: String, hidden: Bool) {
         if hidden { hiddenPanels.insert("\(plugin)/\(id)") } else { hiddenPanels.remove("\(plugin)/\(id)") }
-        panelsChanged()
+        panelsChanged(reveal: hidden ? nil : "\(plugin)/\(id)")   // showing a panel also makes it the one its region displays
     }
 
     func disposePanel(plugin: String, id: String) { layout.remove(pluginID: plugin, id: id); hiddenPanels.remove("\(plugin)/\(id)"); panelsChanged() }
@@ -510,6 +513,61 @@ final class PluginManager {
     /// has called `n4m.window.enableTabs()`. Windows follow it (`.pluginsDidChange`); when it goes false their extra documents each get a window.
     private(set) var tabsEnabled = false
     private var tabRequests: Set<String> = []
+
+    // MARK: editor font
+
+    private var pluginFonts: [(plugin: String, name: String, size: Double)] = []
+
+    /// The font a running plugin asked for (the one that asked last wins); the user's own choice in Format > Font beats it.
+    var editorFont: NSFont? {
+        pluginFonts.last.flatMap { NSFont(name: $0.name, size: CGFloat($0.size)) }
+    }
+
+    func setPluginFont(plugin id: String, name: String, size: Double) {
+        pluginFonts.removeAll { $0.plugin == id }
+        pluginFonts.append((id, name, size))
+        NotificationCenter.default.post(name: .pluginsDidChange, object: nil)
+    }
+
+    // MARK: workspace folders
+
+    private static let workspaceKey = "pluginWorkspaces"
+    private var workspaces: [String: WorkspaceScope] = [:]
+
+    /// The folders the user opened for a plugin (`n4m.workspace.openFolder()`), kept between launches. Debug runs can set
+    /// NOTEPAD_WORKSPACE=/a:/b to start with folders and save nothing.
+    func workspace(of id: String) -> WorkspaceScope {
+        if let known = workspaces[id] { return known }
+        var scope = WorkspaceScope(folders: [])
+        if let debug = env["NOTEPAD_WORKSPACE"] {
+            debug.split(separator: ":").forEach { scope.add(URL(fileURLWithPath: String($0))) }
+        } else {
+            let saved = UserDefaults.standard.dictionary(forKey: Self.workspaceKey)?[id] as? [String] ?? []
+            saved.forEach { scope.add(URL(fileURLWithPath: $0)) }
+        }
+        workspaces[id] = scope
+        return scope
+    }
+
+    func addWorkspaceFolder(_ url: URL, plugin id: String) {
+        var scope = workspace(of: id)
+        scope.add(url)
+        saveWorkspace(scope, of: id)
+    }
+
+    func removeWorkspaceFolder(_ url: URL, plugin id: String) {
+        var scope = workspace(of: id)
+        scope.remove(url)
+        saveWorkspace(scope, of: id)
+    }
+
+    private func saveWorkspace(_ scope: WorkspaceScope, of id: String) {
+        workspaces[id] = scope
+        guard env["NOTEPAD_WORKSPACE"] == nil, env["NOTEPAD_PLUGINSDIR"] == nil else { return }
+        var all = UserDefaults.standard.dictionary(forKey: Self.workspaceKey) ?? [:]
+        all[id] = scope.folders.map(\.path)
+        UserDefaults.standard.set(all, forKey: Self.workspaceKey)
+    }
 
     /// `n4m.window.enableTabs(on)`.
     func requestTabs(plugin id: String, on: Bool) {

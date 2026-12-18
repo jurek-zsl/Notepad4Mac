@@ -100,6 +100,29 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
             DispatchQueue.main.async { ActionRouter.shared.activeController?.statusBar.flash(text) }
             return nil
 
+        case "commands.list":
+            return onMain { PluginManager.shared.allCommands.map { ["id": $0.id, "title": $0.title, "plugin": $0.plugin] as [String: Any] } }
+        case "ui.setTheme":
+            let wanted = args.first as? String
+            let full = wanted.map { $0.contains("/") ? $0 : "\(id)/\($0)" }
+            DispatchQueue.main.async { PluginManager.shared.selectTheme(full) }
+            return nil
+        case "editor.setFont":
+            let name = try args.string(0, "font name")
+            let size = (args.count > 1 ? args[1] as? NSNumber : nil)?.doubleValue ?? 13
+            guard NSFont(name: name, size: size) != nil else { throw BridgeError("There is no font called “\(name)”") }
+            DispatchQueue.main.async { PluginManager.shared.setPluginFont(plugin: id, name: name, size: min(max(size, 6), 72)) }
+            return nil
+        case "workspace.folders": return onMain { PluginManager.shared.workspace(of: id).folders.map(\.path) }
+        case "workspace.removeFolder":
+            let path = try Self.path(args).path
+            onMain { PluginManager.shared.removeWorkspaceFolder(URL(fileURLWithPath: path), plugin: id) }
+            return nil
+        case "workspace.reveal":
+            let url = try Self.path(args)
+            if manifest.fileScope == .workspace { try Self.inScope(url, onMain { PluginManager.shared.workspace(of: id) }) }
+            DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            return nil
         case "window.enableTabs":
             let on = args.first.map { $0 is NSNull ? true : ($0 as? Bool ?? true) } ?? true
             DispatchQueue.main.async { PluginManager.shared.requestTabs(plugin: id, on: on) }
@@ -214,8 +237,25 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
         switch "\(namespace).\(method)" {
         case "ui.prompt", "ui.confirm", "ui.quickPick":
             DispatchQueue.main.async { Self.ask(method, args, completion) }
+        case "workspace.openFolder":
+            let id = manifest.id, name = manifest.name
+            DispatchQueue.main.async {
+                let env = ProcessInfo.processInfo.environment["NOTEPAD_WORKSPACE"]?.split(separator: ":").map(String.init)
+                if let first = env?.first { completion(.success(first)); return }   // debug runs have nobody to click the panel
+                let panel = NSOpenPanel()
+                panel.canChooseFiles = false
+                panel.canChooseDirectories = true
+                panel.canCreateDirectories = true
+                panel.allowsMultipleSelection = false
+                panel.prompt = "Open"
+                panel.message = "Choose a folder for \(name). It will be able to read and change files in it."
+                guard panel.runModal() == .OK, let url = panel.url else { completion(.success(nil)); return }
+                PluginManager.shared.addWorkspaceFolder(url, plugin: id)
+                completion(.success(url.path))
+            }
         case "files.read", "files.write", "files.list", "files.stat", "files.exists", "files.mkdir", "files.remove", "files.rename", "files.trash":
-            DispatchQueue.global(qos: .userInitiated).async { completion(Result { try Self.file(method, args) }) }
+            let scope: WorkspaceScope? = manifest.fileScope == .workspace ? onMain { PluginManager.shared.workspace(of: manifest.id) } : nil
+            DispatchQueue.global(qos: .userInitiated).async { completion(Result { try Self.file(method, args, scope: scope) }) }
         case "process.run":
             DispatchQueue.global(qos: .userInitiated).async { completion(Result { try Self.runProcess(args) }) }
         case "net.fetch":
@@ -353,9 +393,15 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
         return URL(fileURLWithPath: raw).standardizedFileURL
     }
 
-    private static func file(_ method: String, _ args: [Any]) throws -> Any? {
+    private static func inScope(_ url: URL, _ scope: WorkspaceScope?) throws {
+        guard let scope, !scope.allows(url.path) else { return }
+        throw BridgeError("\(url.path) is outside the folders opened for this plugin (n4m.workspace.openFolder)")
+    }
+
+    private static func file(_ method: String, _ args: [Any], scope: WorkspaceScope?) throws -> Any? {
         let fm = FileManager.default
         let url = try path(args)
+        try inScope(url, scope)
         switch method {
         case "read":
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
@@ -381,6 +427,7 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
         case "remove", "trash": try fm.trashItem(at: url, resultingItemURL: nil); return nil
         case "rename":
             let target = try path(args, 1)
+            try inScope(target, scope)
             guard !fm.fileExists(atPath: target.path) else { throw BridgeError("\(target.lastPathComponent) already exists") }
             try fm.moveItem(at: url, to: target)
             return nil

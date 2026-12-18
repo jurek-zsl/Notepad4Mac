@@ -127,4 +127,30 @@ final class PluginManifestTests: XCTestCase {
     func testPermissionSummariesAreNonEmpty() {
         for p in PluginPermission.allCases { XCTAssertFalse(p.summary.isEmpty) }
     }
+
+    func testFileScopeDefaultsToAnyAndWorkspaceIsRead() throws {
+        let any = try PluginManifest.parse(Data(#"{"id":"dev.t.a","name":"A","version":"1","apiVersion":1,"permissions":["files:read"]}"#.utf8))
+        XCTAssertEqual(any.fileScope, .any)
+        let ws = try PluginManifest.parse(Data(#"{"id":"dev.t.a","name":"A","version":"1","apiVersion":1,"permissions":["files:read"],"fileScope":"workspace"}"#.utf8))
+        XCTAssertEqual(ws.fileScope, .workspace)
+        XCTAssertThrowsError(try PluginManifest.parse(Data(#"{"id":"dev.t.a","name":"A","version":"1","apiVersion":1,"fileScope":"home"}"#.utf8)))
+        XCTAssertThrowsError(try PluginManifest.parse(Data(#"{"id":"dev.t.a","name":"A","version":"1","apiVersion":1,"fileScope":true}"#.utf8)))
+    }
+
+    func testWidenedFileScopeNeedsNewConsent() throws {
+        let narrow = try PluginManifest.parse(Data(#"{"id":"dev.t.a","name":"A","version":"1","apiVersion":1,"permissions":["files:read"],"fileScope":"workspace"}"#.utf8))
+        let wide = try PluginManifest.parse(Data(#"{"id":"dev.t.a","name":"A","version":"2","apiVersion":1,"permissions":["files:read"]}"#.utf8))
+        XCTAssertNotEqual(narrow.permissionFingerprint, wide.permissionFingerprint)
+        let same = try PluginManifest.parse(Data(#"{"id":"dev.t.a","name":"A","version":"3","apiVersion":1,"permissions":["files:read"],"fileScope":"workspace"}"#.utf8))
+        XCTAssertEqual(narrow.permissionFingerprint, same.permissionFingerprint)
+    }
+
+    func testPermissionSummariesSayWhichFilesAWorkspacePluginCanTouch() throws {
+        let ws = try PluginManifest.parse(Data(#"{"id":"dev.t.a","name":"A","version":"1","apiVersion":1,"permissions":["files:read","files:write","process"],"fileScope":"workspace"}"#.utf8))
+        XCTAssertEqual(ws.permissionSummaries[0], "Read files and folders in the folders you open for it")
+        XCTAssertEqual(ws.permissionSummaries[1], "Create, change and delete files and folders in the folders you open for it")
+        XCTAssertEqual(ws.permissionSummaries[2], "Run programs on this Mac")
+        let any = try PluginManifest.parse(Data(#"{"id":"dev.t.a","name":"A","version":"1","apiVersion":1,"permissions":["files:read"]}"#.utf8))
+        XCTAssertEqual(any.permissionSummaries, ["Read files and folders"])
+    }
 }

@@ -265,4 +265,11 @@ final class PluginRuntimeTests: XCTestCase {
         rt.load(); rt.stop(); rt.emit("window.focus", [:]); rt.waitForIdle()
         XCTAssertFalse(host.has("storage", "set", ["x", "y"]))
     }
+
+    func testChangingTheLookNeedsTheWindowPermission() {
+        XCTAssertEqual(PluginRuntime.requiredPermission(namespace: "ui", method: "setTheme"), .window)
+        XCTAssertEqual(PluginRuntime.requiredPermission(namespace: "editor", method: "setFont"), .window)
+        XCTAssertNil(PluginRuntime.requiredPermission(namespace: "ui", method: "toast"))
+        XCTAssertNil(PluginRuntime.requiredPermission(namespace: "editor", method: "insert"))
+    }
 }

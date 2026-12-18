@@ -51,7 +51,7 @@ final class TabStripView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let t = AppearanceManager.shared.theme, x = AppearanceManager.shared.extras
-        let bar = x.sideBar ?? t.menuStrip
+        let bar = x.tabInactive ?? x.sideBar ?? t.menuStrip
         func readable(_ candidate: RGB, on bg: RGB) -> RGB {
             for c in [candidate, t.pageText, t.menuText] where c.contrastRatio(with: bg) >= 3 { return c }
             return bg.contrastRatio(with: RGB(hex: 0xFFFFFF)) > bg.contrastRatio(with: RGB(hex: 0x000000)) ? RGB(hex: 0xFFFFFF) : RGB(hex: 0x000000)
@@ -65,7 +65,7 @@ final class TabStripView: NSView {
             let r = rect(of: i)
             guard r.maxX > 0, r.minX < bounds.width else { continue }
             let selected = tab.id == selectedID
-            let bg = selected ? t.page : bar
+            let bg = selected ? (x.tabActive ?? t.page) : bar
             let text = readable(selected ? t.pageText : t.menuText, on: bg)
             if selected { Crisp.fill(r, bg.nsColor) }
             let dim = bg.mixed(with: text, 0.6)

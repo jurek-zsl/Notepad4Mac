@@ -63,6 +63,8 @@ final class SyntaxHighlighter {
     private var index: LineIndex?
     private var colors: [String: NSColor?] = [:]
     private var scheduled = false
+    /// NOTEPAD_SYNTAXSTATS=1 logs how long each pass took (for measuring big files).
+    private static let logsStats = ProcessInfo.processInfo.environment["NOTEPAD_SYNTAXSTATS"] != nil
 
     init(textView: NSTextView, decorations: DecorationController) { self.textView = textView; self.decorations = decorations }
 
@@ -119,6 +121,7 @@ final class SyntaxHighlighter {
         let from = lines.line(at: max(0, visible.location - DecorationController.margin))
         let to = lines.line(at: min(ns.length, visible.location + visible.length + DecorationController.margin))
         let started = CFAbsoluteTimeGetCurrent()
+        defer { if Self.logsStats { NSLog("N4M syntax pass %.1f ms, lines %d-%d, states known to line %d of %d", (CFAbsoluteTimeGetCurrent() - started) * 1000, from, to, states.count, lines.lineCount) } }
 
         func tokenize(_ line: Int) -> [Token] {
             guard let r = lines.range(ofLine: line) else { return [] }

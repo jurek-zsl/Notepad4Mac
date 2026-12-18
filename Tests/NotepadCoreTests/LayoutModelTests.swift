@@ -121,4 +121,13 @@ final class LayoutModelTests: XCTestCase {
         model.setVisible(.left, true)
         XCTAssertTrue(model.isVisible(.left))
     }
+
+    func testSymbolNamesWithDotsAreNotMistakenForFiles() {
+        XCTAssertFalse(PanelIconName.isFilePath("doc.text"))
+        XCTAssertFalse(PanelIconName.isFilePath("doc.on.doc"))
+        XCTAssertFalse(PanelIconName.isFilePath("folder"))
+        XCTAssertTrue(PanelIconName.isFilePath("icons/a.png"))
+        XCTAssertTrue(PanelIconName.isFilePath("a.PNG"))
+        XCTAssertTrue(PanelIconName.isFilePath("../x"))
+    }
 }

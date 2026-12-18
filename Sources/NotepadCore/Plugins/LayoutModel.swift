@@ -12,6 +12,16 @@ public enum Region: String, CaseIterable, Sendable {
     case activityBar, left, right, bottom, top
 }
 
+public enum PanelIconName {
+    /// An icon is a picture inside the plugin's folder when it has a folder in its name or an image extension; anything else (`folder`,
+    /// `doc.text.magnifyingglass`) is the name of a symbol that comes with macOS.
+    public static func isFilePath(_ name: String) -> Bool {
+        if name.contains("/") { return true }
+        let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
+        return name.contains(".") && ["png", "pdf", "jpg", "jpeg", "tiff", "icns", "svg", "gif"].contains(ext)
+    }
+}
+
 public enum LayoutAxis: String, Sendable { case vertical, horizontal }
 public enum TextStyle: String, Sendable { case body, title, dim, mono, bold }
 

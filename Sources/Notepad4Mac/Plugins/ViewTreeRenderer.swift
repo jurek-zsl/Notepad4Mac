@@ -352,7 +352,7 @@ private final class PanelTabButton: NSView {
 /// Icons a plugin may name: `folder`, `file`, or any SF Symbol name; a path inside the plugin folder is a picture.
 func panelIcon(_ name: String?, folder: URL?) -> NSImage? {
     guard let name, !name.isEmpty else { return nil }
-    if name.contains("/") || name.contains(".") {
+    if PanelIconName.isFilePath(name) {
         guard let folder, PluginManifest.isSafeRelativePath(name) else { return nil }
         return NSImage(contentsOf: folder.appendingPathComponent(name))
     }

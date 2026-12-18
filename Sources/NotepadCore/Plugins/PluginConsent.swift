@@ -6,7 +6,18 @@ extension PluginManifest {
     /// keeps its consent; asking for more (or different) ones does not.
     public var permissionFingerprint: String {
         let text = permissions.map(\.rawValue).sorted().joined(separator: ",") + ";" + hosts.sorted().joined(separator: ",")
+            + ";" + (fileScope == .any ? "" : fileScope.rawValue)
         return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+extension PluginManifest {
+    /// What the enable dialog and the Plugin Manager list, one line per permission, with the reach of file access spelled out.
+    public var permissionSummaries: [String] {
+        permissions.map { permission in
+            guard fileScope == .workspace, permission == .filesRead || permission == .filesWrite else { return permission.summary }
+            return permission.summary + " in the folders you open for it"
+        }
     }
 }
 

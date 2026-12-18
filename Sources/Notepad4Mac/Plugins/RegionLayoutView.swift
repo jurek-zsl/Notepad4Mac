@@ -31,7 +31,7 @@ final class RegionLayoutView: NSView {
         addSubview(activity)
         activity.onPick = { [weak self] key in self?.pickFromActivity(key) }
         for name in [Notification.Name.pluginPanelsDidChange, .themeDidChange, .pluginsDidChange] {
-            NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(changed(_:)), name: name, object: nil)
         }
         refresh()
     }
@@ -61,6 +61,18 @@ final class RegionLayoutView: NSView {
 
     private func pickFromActivity(_ key: String) {
         if selected[.left] == key { leftCollapsed.toggle() } else { selected[.left] = key; leftCollapsed = false }
+        refresh()
+    }
+
+    /// A plugin showed a panel: it becomes the one its region displays.
+    @objc private func changed(_ note: Notification) {
+        if let wanted = note.userInfo?["reveal"] as? String {
+            let plan = plan()
+            for (region, list) in plan.candidates where list.contains(where: { key($0) == wanted }) {
+                selected[region] = wanted
+                if region == .left { leftCollapsed = false }
+            }
+        }
         refresh()
     }
 

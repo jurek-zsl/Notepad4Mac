@@ -136,7 +136,7 @@ final class PluginManagerWindow: NSObject, NSTableViewDataSource, NSTableViewDel
         var lines = ["\(m.name)  \(m.version)", "\(m.id)" + (m.author.map { "  ·  by \($0)" } ?? ""), ""]
         if let d = m.description, !d.isEmpty { lines += [d, ""] }
         lines.append(m.permissions.isEmpty ? "Permissions: none" : "Permissions:")
-        lines += m.permissions.map { "  •  " + $0.summary }
+        lines += m.permissionSummaries.map { "  •  " + $0 }
         if !m.hosts.isEmpty { lines.append("  Internet hosts: " + m.hosts.joined(separator: ", ")) }
         if case let .quarantined(reason) = PluginManager.shared.status(of: plugin) { lines += ["", "Switched off for this session: \(reason)", "Use Reload Plugins to try again."] }
         lines += ["", "Folder: " + plugin.folder.path]
