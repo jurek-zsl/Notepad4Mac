@@ -86,7 +86,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .save: c.documentIO.save()
         case .saveAs: c.documentIO.saveAs()
         case .print: c.printDocument()
-        case .closeWindow: c.window?.performClose(nil)
+        case .closeWindow: c.closeFrontDocument()
         case .wordWrap: c.setWordWrap(!c.wordWrap)
         case .font:
             NSFontManager.shared.target = c

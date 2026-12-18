@@ -6,8 +6,7 @@ plugin is a folder with a `plugin.json` and, if it does anything beyond declarin
 runs that JavaScript on the JavaScriptCore engine that ships with macOS, so there is nothing to install and nothing
 extra in the app. No engine is started until a plugin that needs one is turned on.
 
-> **This page covers plugin API version 1 as it stands in this build.** Sections for the editor (gutter,
-> highlighting, tabs) are added as those features land.
+> **This page covers plugin API version 1 as it stands in this build.**
 
 ## Your first plugin in two minutes
 
@@ -69,6 +68,7 @@ paths inside the package never leave the folder. A package that breaks a rule is
 | `author`, `description` | Optional, shown in the consent dialog. |
 | `main` | The JavaScript file, inside the folder. Leave it out for a plugin that only declares things. |
 | `activate` | `"startup"` (default) runs `main` when Notepad4Mac starts; `"onCommand"` waits until one of the plugin's commands is first used; `"onLanguage:swift"` waits until a file of that language is in front (a language id from a grammar, or a file extension). |
+| `tabs` | `true` lets a window hold several documents as tabs (needs the `window` permission); see [Tabs](#tabs). |
 | `permissions` | What the plugin may do; see [Permissions](#permissions). |
 | `hosts` | Internet hosts a plugin with the `network` permission may reach, such as `["api.github.com", "*.example.com"]`. |
 | `contributes` | What the plugin adds; see below. |
@@ -227,6 +227,28 @@ Events (all through `n4m.documents.on(name, fn)`):
 
 At start-up call `n4m.documents.current()` for what is already open; events only report what happens after your plugin runs.
 
+## Tabs
+
+A window holds one document, exactly as Notepad4Mac always has, until a plugin with the `window` permission turns tabs on,
+either with `"tabs": true` in `plugin.json` or by calling `n4m.window.enableTabs()`. Every window then shows a tab strip above the
+editor: click a tab to select it, click its × (or middle-click) to close it, click + for a new one. Opening a file, from File >
+Open, a drag or `n4m.documents.open`, adds a tab to the window in front (a file that is already open is just selected, even in another
+window). ⌘W closes the selected tab and the window with its last one; closing a window asks about each unsaved document.
+
+If no running plugin wants tabs any more (it was turned off, quarantined or called `n4m.window.enableTabs(false)`), each document that is
+not selected moves into a window of its own, unsaved changes and all, and windows go back to one document.
+
+```js
+n4m.documents.list()          // every document of the window in front: { id, path, title, language, dirty, current }
+n4m.documents.activate(id)    // select a tab; true if there is one with that id
+n4m.documents.close(id)       // asks about unsaved changes; true if it closed
+n4m.documents.next() / previous()
+n4m.window.newTab()           // an empty document; returns its id, or null when tabs are off
+```
+
+Only the selected document in the list has `text`, `selection` and `lineCount`; make another one current to read it. Unsaved text of
+every tab is kept for crash recovery, and the saved session brings back each window with its tabs.
+
 ## Panels
 
 A panel is a piece of the window that your plugin draws: a sidebar, a strip under the editor, an icon in the activity bar.
@@ -312,7 +334,7 @@ n4m.commands.execute(id, ...args)         // run any plugin command
 
 // documents and the editor (the window in front)
 n4m.documents.current()                   // { id, path, title, text, language, dirty, selection:{start,end}, lineCount }
-n4m.documents.list()                      // [current]
+n4m.documents.list()                      // the window's documents; see Tabs (one entry unless tabs are on)
 n4m.documents.open(path)                  // opens a file the way File > Open does
 n4m.documents.save()                      // true if saved
 n4m.editor.getText()

@@ -48,7 +48,8 @@ final class GutterRuler: NSRulerView {
         needsDisplay = true
     }
 
-    private func textChanged() {
+    /// The text changed (typing posts a notification; `NSTextView.string = …` does not, so loading calls this).
+    func textChanged() {
         index = nil
         guard hasContent else { return }
         let wanted = thickness()

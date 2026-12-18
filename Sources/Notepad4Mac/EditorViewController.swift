@@ -181,6 +181,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         isLoading = true
         textView.string = text
         decorations.textReplaced()
+        gutter.textChanged()
         syntax.reset()
         syntax.schedule()
         textView.undoManager?.removeAllActions()

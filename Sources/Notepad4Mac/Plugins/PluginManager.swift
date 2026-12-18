@@ -269,6 +269,7 @@ final class PluginManager {
         started.remove(id)
         startOrder.removeAll { $0 == id }
         optionValues[id] = nil
+        tabRequests.remove(id)
         NotificationCenter.default.post(name: .pluginEditorStateDidChange, object: nil, userInfo: ["plugin": id])
         dynamicCommands.removeAll { $0.plugin == id }
         statusItems.removeAll { $0.plugin == id }
@@ -402,6 +403,10 @@ final class PluginManager {
         for id in Set(layout.panels.map(\.pluginID)) where !live.contains(where: { $0.id == id }) { removePanels(of: id) }   // switched off or quarantined
         loadThemesAndChrome(live: live)
         loadGrammars(live: live)
+        tabsEnabled = live.contains { p in
+            guard let m = p.manifest, m.permissions.contains(.window) else { return false }
+            return m.tabs || tabRequests.contains(m.id)
+        }
         installKeyMonitor()
         NotificationCenter.default.post(name: .pluginsDidChange, object: nil)
         NotificationCenter.default.post(name: .pluginLogDidChange, object: nil)
@@ -499,6 +504,17 @@ final class PluginManager {
             merged = merged.merging(wanted)
         }
         chrome = merged
+    }
+
+    /// True while a running plugin with the `window` permission wants windows to hold several documents: it declares `"tabs": true` or
+    /// has called `n4m.window.enableTabs()`. Windows follow it (`.pluginsDidChange`); when it goes false their extra documents each get a window.
+    private(set) var tabsEnabled = false
+    private var tabRequests: Set<String> = []
+
+    /// `n4m.window.enableTabs(on)`.
+    func requestTabs(plugin id: String, on: Bool) {
+        if on { tabRequests.insert(id) } else { tabRequests.remove(id) }
+        rebuild()
     }
 
     /// Grammars plugins contribute (`contributes.grammars`), read from their folders. The last plugin turned on wins for a language.
@@ -629,6 +645,7 @@ final class PluginManager {
     func report() -> String {
         var lines = plugins.map { "\($0.id) | \(status(of: $0).text)" }
         lines.append("engines=\(PluginRuntime.liveCount)")
+        lines += (NSApp.delegate as? AppDelegate)?.windowSummary ?? []
         return lines.joined(separator: "\n") + "\n"
     }
 

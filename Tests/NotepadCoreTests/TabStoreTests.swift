@@ -97,4 +97,14 @@ import Testing
         _ = s.open(url: url("notes.md"), format: fmt)
         #expect(s.tabs[0].title == "notes.md")
     }
+
+    @Test func openingASecondFileAddsATabAndASavedOrDirtyFirstOneIsKept() {
+        let s = TabStore()
+        _ = s.open(url: url("a.txt"), format: fmt)
+        #expect(s.open(url: url("b.txt"), format: fmt) != .selectedExisting(s.tabs[0].id))
+        #expect(s.tabs.map(\.title) == ["a.txt", "b.txt"])
+        #expect(s.selectedID == s.tabs[1].id)
+        if case .selectedExisting(let id) = s.open(url: url("a.txt"), format: fmt) { #expect(id == s.tabs[0].id) } else { Issue.record("a file already open is selected, not opened twice") }
+        #expect(s.tabs.count == 2)
+    }
 }

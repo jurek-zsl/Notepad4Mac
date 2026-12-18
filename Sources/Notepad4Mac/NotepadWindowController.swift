@@ -2,8 +2,14 @@ import AppKit
 import NotepadCore
 
 final class NotepadWindowController: NSWindowController, NSWindowDelegate {
-    /// One document per window; `TabStore` holds its URL, dirty flag and text format.
+    /// `TabStore` holds each document's URL, dirty flag and text format. A window has one document, unless a plugin turned tabs on.
     let tabs = TabStore()
+    /// One editor per open document, made the first time its tab is shown.
+    private(set) var editors: [UUID: EditorViewController] = [:]
+    private(set) var tabsEnabled = false
+    private let tabStrip = TabStripView()
+    private let editorHost = NSView()
+    private var tabStripHeight: NSLayoutConstraint!
     let titleBar = TitleBarView()
     let menuStrip = MenuStripView()
     private(set) lazy var documentIO = DocumentIO(controller: self)
@@ -24,10 +30,19 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     let statusBar = StatusBarView()
     private var statusBarHeight: NSLayoutConstraint!
-    private(set) lazy var editor: EditorViewController = makeEditor()
-    var doc: TabItem { tabs.tabs[0] }
+    /// The editor of the selected document.
+    var editor: EditorViewController { editor(for: tabs.selectedID) }
+    func editor(for id: UUID) -> EditorViewController {
+        if let existing = editors[id] { return existing }
+        let made = makeEditor(tabID: id)
+        editors[id] = made
+        made.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
+        return made
+    }
+    /// The selected document (a blank stand-in once the last one has been closed and the window is going away).
+    var doc: TabItem { tabs.tabs.first { $0.id == tabs.selectedID } ?? tabs.tabs.first ?? TabItem() }
     /// An untitled, unmodified, empty document that opening a file may replace.
-    var isPristine: Bool { doc.url == nil && !doc.isDirty && editor.text.isEmpty }
+    var isPristine: Bool { tabs.tabs.count == 1 && doc.url == nil && !doc.isDirty && editor.text.isEmpty }
 
     // Per-window view settings.
     private(set) var wordWrap = false
@@ -117,7 +132,11 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         applyThemeToWindow()
         applyWindowSettings()
         applyChrome()
-        NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in self?.applyChrome() }
+        setTabsEnabled(PluginManager.shared.tabsEnabled)
+        NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.applyChrome()
+            self?.setTabsEnabled(PluginManager.shared.tabsEnabled)
+        }
         NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { [weak self] _ in self?.applyWindowSettings() }
         NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.applyThemeToWindow()
@@ -130,13 +149,13 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: editor and document
 
-    private func makeEditor() -> EditorViewController {
-        let editor = EditorViewController(tabID: tabs.selectedID)
+    private func makeEditor(tabID: UUID) -> EditorViewController {
+        let editor = EditorViewController(tabID: tabID)
         editor.onSelectionChange = { [weak self] in self?.refreshStatusBar() }
         editor.onEdit = { [weak self] start, removed, inserted in self?.noteEdit(start: start, removed: removed, inserted: inserted) }
         editor.onTextChange = { [weak self] in
             guard let self else { return }
-            self.tabs.update(self.doc.id) { $0.isDirty = true }
+            self.tabs.update(tabID) { $0.isDirty = true }
             self.refreshTitle()
             self.scheduleRecoverySnapshot()
         }
@@ -166,8 +185,9 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// `documents.open`, `.close`, `.save` and `.activate`: the document's id, path, title and language.
-    func emitDocumentEvent(_ name: String) {
+    func emitDocumentEvent(_ name: String, tab: TabItem? = nil) {
         guard PluginManager.shared.hasRunningPlugins else { return }
+        let doc = tab ?? self.doc
         PluginManager.shared.emitToAll("documents.\(name)", ["id": doc.id.uuidString, "path": doc.url?.path ?? NSNull(), "title": doc.title,
                                                               "language": doc.url?.pathExtension.lowercased() ?? ""])
     }
@@ -183,8 +203,14 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     private static let recoveryQueue = DispatchQueue(label: "Notepad4Mac.recovery", qos: .utility)
     private static let recoveryDelay: TimeInterval = ProcessInfo.processInfo.environment["NOTEPAD_RECOVERYDELAY"].flatMap(Double.init) ?? 2
 
-    /// The name of this window's snapshot file; a restored window keeps the one it was restored from.
-    private(set) var recoveryID = UUID()
+    /// The name of each document's snapshot file; a restored document keeps the one it was restored from.
+    private var recoveryIDs: [UUID: UUID] = [:]
+    private func recoveryID(for tab: UUID) -> UUID {
+        if let id = recoveryIDs[tab] { return id }
+        let id = UUID()
+        recoveryIDs[tab] = id
+        return id
+    }
     private var recoveryTimer: Timer?
 
     /// At most one snapshot every couple of seconds while the document has unsaved changes, so typing never waits on the disk.
@@ -196,18 +222,24 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     func writeRecoverySnapshot() {
         recoveryTimer?.invalidate()
         recoveryTimer = nil
-        guard doc.isDirty, editor.textView.textStorage?.length ?? 0 <= RecoveryStore.maxTextBytes else { return }
-        let text = editor.text
-        guard RecoveryStore.canSnapshot(text) else { return }
-        let snapshot = RecoverySnapshot(id: recoveryID, path: doc.url?.path, text: text, format: doc.format, savedAt: Date())
-        Self.recoveryQueue.async { try? Self.recovery.write(snapshot) }
+        for tab in tabs.tabs where tab.isDirty {
+            guard let editor = editors[tab.id], editor.textView.textStorage?.length ?? 0 <= RecoveryStore.maxTextBytes else { continue }
+            let text = editor.text
+            guard RecoveryStore.canSnapshot(text) else { continue }
+            let snapshot = RecoverySnapshot(id: recoveryID(for: tab.id), path: tab.url?.path, text: text, format: tab.format, savedAt: Date())
+            Self.recoveryQueue.async { try? Self.recovery.write(snapshot) }
+        }
     }
 
-    /// The document was saved, closed or discarded: its snapshot is no longer needed.
+    /// The documents were saved, closed or discarded: their snapshots are no longer needed.
     func discardRecovery() {
         recoveryTimer?.invalidate()
         recoveryTimer = nil
-        let id = recoveryID
+        for tab in tabs.tabs { discardRecovery(for: tab.id) }
+    }
+
+    func discardRecovery(for tab: UUID) {
+        guard let id = recoveryIDs.removeValue(forKey: tab) else { return }
         Self.recoveryQueue.async { Self.recovery.remove(id: id) }
     }
 
@@ -216,7 +248,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     /// Puts a snapshot left by a crash back into this window, still unsaved.
     func restore(_ snapshot: RecoverySnapshot) {
-        recoveryID = snapshot.id
+        recoveryIDs[doc.id] = snapshot.id
         editor.load(snapshot.text)
         tabs.update(doc.id) { $0.url = snapshot.path.map { URL(fileURLWithPath: $0) }; $0.format = snapshot.format; $0.isDirty = true }
         refreshTitle()
@@ -225,12 +257,20 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     private func showEditor() {
         let v = regions
-        regions.center.addSubview(editor.view)
-        editor.view.translatesAutoresizingMaskIntoConstraints = false
+        let center = regions.center
+        [tabStrip, editorHost].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; center.addSubview($0) }
+        tabStripHeight = tabStrip.heightAnchor.constraint(equalToConstant: 0)
+        tabStrip.isHidden = true
+        tabStrip.onSelect = { [weak self] id in self?.selectTab(id) }
+        tabStrip.onClose = { [weak self] id in self?.closeTab(id) }
+        tabStrip.onNew = { [weak self] in self?.newTab() }
         NSLayoutConstraint.activate([
-            editor.view.topAnchor.constraint(equalTo: regions.center.topAnchor), editor.view.bottomAnchor.constraint(equalTo: regions.center.bottomAnchor),
-            editor.view.leadingAnchor.constraint(equalTo: regions.center.leadingAnchor), editor.view.trailingAnchor.constraint(equalTo: regions.center.trailingAnchor),
+            tabStrip.topAnchor.constraint(equalTo: center.topAnchor), tabStrip.leadingAnchor.constraint(equalTo: center.leadingAnchor),
+            tabStrip.trailingAnchor.constraint(equalTo: center.trailingAnchor), tabStripHeight,
+            editorHost.topAnchor.constraint(equalTo: tabStrip.bottomAnchor), editorHost.bottomAnchor.constraint(equalTo: center.bottomAnchor),
+            editorHost.leadingAnchor.constraint(equalTo: center.leadingAnchor), editorHost.trailingAnchor.constraint(equalTo: center.trailingAnchor),
         ])
+        mount(editor)
         content.addSubview(v, positioned: .below, relativeTo: statusBar)
         editorTopPlain = v.topAnchor.constraint(equalTo: content.topAnchor)
         editorTopBelowStatus = v.topAnchor.constraint(equalTo: statusBar.bottomAnchor)
@@ -244,6 +284,128 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         editor.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
         refreshStatusBar()
         window?.makeFirstResponder(editor.textView)
+    }
+
+    /// Shows `editor` in the middle and nothing else there.
+    private func mount(_ editor: EditorViewController) {
+        guard editor.view.superview !== editorHost else { return }
+        editorHost.subviews.forEach { $0.removeFromSuperview() }
+        editorHost.addSubview(editor.view)
+        editor.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            editor.view.topAnchor.constraint(equalTo: editorHost.topAnchor), editor.view.bottomAnchor.constraint(equalTo: editorHost.bottomAnchor),
+            editor.view.leadingAnchor.constraint(equalTo: editorHost.leadingAnchor), editor.view.trailingAnchor.constraint(equalTo: editorHost.trailingAnchor),
+        ])
+    }
+
+    // MARK: tabs (only while a plugin has turned them on)
+
+    func refreshTabStrip() {
+        guard tabsEnabled else { return }
+        tabStrip.set(tabs: tabs.tabs, selected: tabs.selectedID)
+    }
+
+    /// Shows what the tab store has selected: its editor, title and status.
+    private func showSelectedTab(activate: Bool = true) {
+        let editor = self.editor
+        mount(editor)
+        refreshTitle()
+        refreshStatusBar()
+        window?.makeFirstResponder(editor.textView)
+        if activate { emitDocumentEvent("activate") }
+    }
+
+    func selectTab(_ id: UUID) {
+        guard id != tabs.selectedID, tabs.tabs.contains(where: { $0.id == id }) else { return }
+        tabs.select(id)
+        showSelectedTab()
+    }
+
+    func selectNextTab(by delta: Int = 1) {
+        guard tabsEnabled, tabs.tabs.count > 1 else { return }
+        if delta > 0 { tabs.selectNext() } else { tabs.selectPrevious() }
+        showSelectedTab()
+    }
+
+    @discardableResult
+    func newTab() -> UUID {
+        let id = tabs.newTab()
+        showSelectedTab(activate: false)
+        emitDocumentEvent("open")
+        return id
+    }
+
+    /// Closes one document, asking first when it has unsaved changes. False if the user cancelled. Closing the last one closes the window.
+    @discardableResult
+    func closeTab(_ id: UUID) -> Bool {
+        guard let tab = tabs.tabs.first(where: { $0.id == id }) else { return true }
+        guard documentIO.confirmClose(tab) else { return false }
+        emitDocumentEvent("close", tab: tab)
+        discardRecovery(for: id)
+        editors[id] = nil
+        switch tabs.close(id) {
+        case .lastTabClosed: window?.close()
+        case .closed: showSelectedTab()
+        }
+        return true
+    }
+
+    /// ⌘W: the document in front, or the window when tabs are off.
+    func closeFrontDocument() {
+        if tabsEnabled { closeTab(tabs.selectedID) } else { window?.performClose(nil) }
+    }
+
+    /// The tab showing this file, brought to the front.
+    func showDocument(at url: URL) {
+        if let tab = tabs.tabs.first(where: { $0.url?.standardizedFileURL == url.standardizedFileURL }) { selectTab(tab.id) }
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func isShowing(_ url: URL) -> Bool { tabs.tabs.contains { $0.url?.standardizedFileURL == url.standardizedFileURL } }
+
+    /// Opens a decoded file as a tab of this window (or just selects it when it is already open here).
+    func openAsTab(_ decoded: DecodedText, from url: URL) {
+        switch tabs.open(url: url, format: decoded.format) {
+        case .selectedExisting:
+            showSelectedTab()
+        case .reusedEmpty, .created:
+            mount(editor)
+            window?.makeFirstResponder(editor.textView)
+            load(decoded, from: url)
+        }
+    }
+
+    /// Turns tabs on or off for this window. Turning them off sends every document but the selected one to a window of its own.
+    func setTabsEnabled(_ on: Bool) {
+        guard on != tabsEnabled else { return }
+        if on {
+            tabsEnabled = true
+            tabStrip.isHidden = false
+            tabStripHeight.constant = TabStripView.height
+            refreshTabStrip()
+            return
+        }
+        for tab in tabs.tabs where tab.id != tabs.selectedID {
+            let text = editors[tab.id]?.text ?? ""
+            let recovery = recoveryIDs.removeValue(forKey: tab.id)
+            editors[tab.id] = nil
+            _ = tabs.close(tab.id)
+            (NSApp.delegate as? AppDelegate)?.newWindow().adopt(tab, text: text, recoveryID: recovery)
+        }
+        tabsEnabled = false
+        tabStrip.isHidden = true
+        tabStripHeight.constant = 0
+    }
+
+    /// Takes over a document that was one of another window's tabs: its text, file, format and unsaved state.
+    private func adopt(_ tab: TabItem, text: String, recoveryID recovery: UUID?) {
+        editor.load(text)
+        tabs.update(doc.id) { $0.url = tab.url; $0.format = tab.format; $0.isDirty = tab.isDirty }
+        if let recovery { recoveryIDs[doc.id] = recovery }
+        refreshTitle()
+        refreshStatusBar()
+        if tab.isDirty { scheduleRecoverySnapshot() }
+        emitDocumentEvent("open")
     }
 
     /// Puts a decoded file into this window's document.
@@ -271,6 +433,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         titleBar.documentName = doc.title
         titleBar.isEdited = doc.isDirty
         refreshNameLabels()
+        refreshTabStrip()
     }
 
     /// Under a skin the title bar shows no text, so the file name goes in the status bar, or in the menu strip while the
@@ -288,7 +451,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmClose() }
     func windowWillClose(_ notification: Notification) {
         changeTimer?.invalidate(); changeTimer = nil
-        emitDocumentEvent("close")
+        for tab in tabs.tabs { emitDocumentEvent("close", tab: tab) }
         discardRecovery()
     }
     func windowDidBecomeMain(_ notification: Notification) {
@@ -318,7 +481,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     func setFont(_ font: NSFont) { chosenFont = font; applyViewSettings() }
 
     private func applyViewSettings() {
-        editor.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
+        for open in editors.values { open.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont) }
         statusBar.isHidden = !statusBarVisible
         statusBarHeight.constant = statusBarVisible ? StatusBarView.height : 0
         refreshStatusBar()

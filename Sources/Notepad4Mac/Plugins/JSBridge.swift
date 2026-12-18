@@ -100,9 +100,31 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
             DispatchQueue.main.async { ActionRouter.shared.activeController?.statusBar.flash(text) }
             return nil
 
+        case "window.enableTabs":
+            let on = args.first.map { $0 is NSNull ? true : ($0 as? Bool ?? true) } ?? true
+            DispatchQueue.main.async { PluginManager.shared.requestTabs(plugin: id, on: on) }
+            return nil
+        case "window.newTab":
+            return onMain { ActionRouter.shared.activeController.flatMap { $0.tabsEnabled ? $0.newTab().uuidString : nil } }
         case "window.current": return onMain { Self.windowInfo() }
         case "documents.current": return onMain { Self.documentInfo() }
-        case "documents.list": return onMain { Self.documentInfo().map { [$0] } ?? [] }
+        case "documents.list": return onMain { ActionRouter.shared.activeController.map { c in c.tabs.tabs.map { Self.documentInfo(of: c, tab: $0) } } ?? [] }
+        case "documents.activate":
+            let target = try args.string(0, "document id")
+            return onMain {
+                guard let c = ActionRouter.shared.activeController, let tab = c.tabs.tabs.first(where: { $0.id.uuidString == target }) else { return false }
+                c.selectTab(tab.id)
+                return true
+            }
+        case "documents.close":
+            let target = try args.string(0, "document id")
+            return onMain {
+                guard let c = ActionRouter.shared.activeController, let tab = c.tabs.tabs.first(where: { $0.id.uuidString == target }) else { return false }
+                return c.closeTab(tab.id)
+            }
+        case "documents.next", "documents.previous":
+            onMain { ActionRouter.shared.activeController?.selectNextTab(by: method == "next" ? 1 : -1) }
+            return nil
         case "documents.open":
             let path = NSString(string: try args.string(0, "path")).expandingTildeInPath
             onMain { (ActionRouter.shared.activeController ?? (NSApp.delegate as? AppDelegate)?.newWindow())?.documentIO.open(urls: [URL(fileURLWithPath: path)]) }
@@ -246,12 +268,21 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
 
     private static func documentInfo() -> [String: Any]? {
         guard let c = ActionRouter.shared.activeController else { return nil }
+        return documentInfo(of: c, tab: c.doc)
+    }
+
+    /// One document of a window. Only the one in front has its text and selection; the others are listed by name (a plugin asks for
+    /// one's text by making it the current document).
+    private static func documentInfo(of c: NotepadWindowController, tab: TabItem) -> [String: Any] {
+        var info: [String: Any] = ["id": tab.id.uuidString, "path": tab.url?.path ?? NSNull(), "title": tab.title,
+                                   "language": tab.url?.pathExtension.lowercased() ?? "", "dirty": tab.isDirty, "current": tab.id == c.tabs.selectedID]
+        guard tab.id == c.tabs.selectedID else { return info }
         let text = c.editor.text
         let selection = c.editor.textView.selectedRange()
-        return ["id": c.doc.id.uuidString, "path": c.doc.url?.path ?? NSNull(), "title": c.doc.title, "text": text,
-                "language": c.doc.url?.pathExtension.lowercased() ?? "", "dirty": c.doc.isDirty,
-                "selection": ["start": selection.location, "end": selection.location + selection.length],
-                "lineCount": text.reduce(into: 1) { if $1 == "\n" { $0 += 1 } }]
+        info["text"] = text
+        info["selection"] = ["start": selection.location, "end": selection.location + selection.length]
+        info["lineCount"] = text.reduce(into: 1) { if $1 == "\n" { $0 += 1 } }
+        return info
     }
 
     private static func selection() -> [String: Any] {

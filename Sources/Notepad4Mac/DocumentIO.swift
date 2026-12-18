@@ -17,16 +17,21 @@ final class DocumentIO {
         if runSheet(panel) == .OK { open(urls: panel.urls) }
     }
 
-    /// Opens each file in this window if it is still an empty untitled document, otherwise in a new window.
-    /// A file that is already open just brings its window forward.
+    /// Opens each file in this window if it is still an empty untitled document, otherwise in a new window (or as a new tab, when a
+    /// plugin turned tabs on). A file that is already open just brings its window and tab forward.
     func open(urls: [URL]) {
         for url in urls {
             if let existing = (NSApp.delegate as? AppDelegate)?.controller(showing: url) {
-                existing.window?.makeKeyAndOrderFront(nil)
+                existing.showDocument(at: url)
                 continue
             }
             do {
                 let decoded = TextCodec.decode(try Data(contentsOf: url))
+                if controller.tabsEnabled {
+                    controller.openAsTab(decoded, from: url)
+                    controller.appendLogStampIfNeeded()
+                    continue
+                }
                 let target = controller.isPristine ? controller : ((NSApp.delegate as? AppDelegate)?.newWindow() ?? controller)
                 target.load(decoded, from: url)
                 target.appendLogStampIfNeeded()
@@ -73,7 +78,7 @@ final class DocumentIO {
             return false
         }
         controller.tabs.update(tab.id) { $0.url = url; $0.isDirty = false; $0.format = encoded.format }
-        controller.discardRecovery()
+        controller.discardRecovery(for: tab.id)
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
         controller.refreshTitle()
         controller.emitDocumentEvent("save")
@@ -82,10 +87,16 @@ final class DocumentIO {
 
     // MARK: unsaved changes
 
-    /// True when the document may be closed: it is clean, or the user saved it or chose Don't Save.
+    /// True when every document of the window may be closed: each is clean, or the user saved it or chose Don't Save.
     func confirmClose() -> Bool {
-        let tab = controller.doc
+        for tab in controller.tabs.tabs where tab.isDirty { if !confirmClose(tab) { return false } }
+        return true
+    }
+
+    /// The same for one document, which is brought to the front first so the user sees what the question is about.
+    func confirmClose(_ tab: TabItem) -> Bool {
         guard tab.isDirty else { return true }
+        controller.selectTab(tab.id)
         let alert = NSAlert()
         alert.messageText = "Do you want to save changes to \(tab.title)?"
         alert.informativeText = "Your changes will be lost if you don't save them."
