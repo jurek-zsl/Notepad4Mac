@@ -138,7 +138,8 @@ more files into that folder (**View > Skins > Open Skins Folder**) or use **Inst
 Skins are untrusted input: a skin is read in memory only, with limits on file count and size, and nothing in it is
 ever written to disk or run.
 
-Want to make one? [docs/making-skins.md](docs/making-skins.md) lists every file, size and setting.
+Want to make one? [docs/making-skins.md](docs/making-skins.md) lists every file, size and setting. More skins to
+download, and a place to share yours, are in [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization).
 `Scripts/pack-skin.sh my-skin --watch` packs a folder into an `.npsz` and reinstalls it on every save, and the app
 reloads the skin it is showing, so you see each edit straight away.
 
@@ -157,9 +158,9 @@ plugin that needs one is turned on.
   ![NoteCode, dark](docs/images/notecode-dark.png)
   ![NoteCode, light](docs/images/notecode-light.png)
 
-- **Download and try:** the [`Plugins/`](Plugins) folder has ready-to-install `.n4mplugin` files: NoteCode, a
-  midnight theme, a zen window, a word-goal counter and two small demos. Its [README](Plugins/README.md) says what
-  each one does and asks for.
+- **Download and try:** [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization) is the home of community plugins and skins, with
+  ready-to-install `.n4mplugin` and `.npsz` files, previews and what each plugin asks for: NoteCode, themes, a zen
+  window, a word-goal counter and more. Pull requests adding yours are welcome there.
 - **Install:** *Plugins > Install Plugin…* (a `.n4mplugin` or a folder), or drop a folder into
   *Plugins > Open Plugins Folder*. Then *Plugins > Manage Plugins…* and tick it.
 - **Trust:** a plugin is a program. Turning one on shows what it asks for (read files, write files, run programs,
@@ -215,7 +216,6 @@ Sources/Notepad4Mac/Plugins/  The plugin manager, its windows and the bridge fro
 Tests/NotepadCoreTests/ Swift Testing suites for the core.
 Resources/              App icon, the six bundled skins (.npsz), the notepad4mac launcher, Grammars/ (syntax
                         colours) and Plugins/ (NoteCode).
-Plugins/                Packed .n4mplugin downloads of NoteCode and the examples (Scripts/build-plugin-downloads.sh).
 Scripts/                build-app.sh, release.sh, plus make-icon.swift and make-skins.swift, which generate the icon and
                         the original skins from code.
 Examples/Plugins/       Small working plugins.

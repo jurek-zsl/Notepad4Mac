@@ -28,6 +28,11 @@ Scripts/pack-skin.sh DIR  # pack a skin folder into an .npsz (see docs/making-sk
   are generated from `Scripts/make-skins.swift` and `Scripts/make-icon.swift`; change those scripts and rerun them
   rather than editing the outputs by hand.
 
+## Sharing a plugin or a skin
+
+Community plugins and skins live in [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization), not here: open your pull request there
+(it has its own checks and contribution guide). This repository keeps only the app and the example plugins the tests use.
+
 ## Making a skin
 
 See [docs/making-skins.md](docs/making-skins.md). If you would like to see your skin bundled, open an issue with the

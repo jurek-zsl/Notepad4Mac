@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Community plugins and skins now live in [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization),
+  with downloads, previews and contribution rules. The `Plugins/` downloads folder and
+  `Scripts/build-plugin-downloads.sh` are removed from this repository.
+
 ## 1.3.0
 
 - **Plugins:** a plugin system. A plugin is a folder or `.n4mplugin` file with a `plugin.json` and optional
