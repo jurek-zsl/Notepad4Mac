@@ -10,6 +10,15 @@
   is switched off and never blocks the editor. New **Plugins** menu (Manage, Install, Open Folder, Reload, Log),
   `Scripts/pack-plugin.sh`, `Examples/Plugins/` and [`docs/making-plugins.md`](docs/making-plugins.md).
   `NOTEPAD_NOPLUGINS=1` starts with every plugin off.
+- **Plugins can change the whole look:** colour themes (View > Themes), window chrome (native or hidden title bar,
+  no menu strip, status bar on top, borderless), sidebars, activity bar and bottom/right panels built from a view
+  tree, an editor model (line numbers, gutter marks, decorations, current-line and bracket highlight, auto-indent,
+  auto-close), syntax colours from JSON grammars (20 languages included, in `Resources/Grammars`), and tabs: a
+  plugin may let a window hold several documents. Tabs are off unless a plugin turns them on, and the open
+  windows and tabs are restored at the next start.
+- **NoteCode:** a bundled plugin (off until you turn it on) that makes the app a VSCode-style code editor: Explorer,
+  Search and Run panels, tabs, quick open, a command palette, comment/indent/line commands and the Dark+/Light+
+  themes. It uses the new `fileScope: "workspace"`, so it reaches only the folders you open for it.
 
 ## 1.2.0
 

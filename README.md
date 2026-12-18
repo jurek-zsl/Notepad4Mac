@@ -60,8 +60,9 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
   time you open it.
 - **Light and dark:** follows macOS, or force either one from View > Appearance.
 - **Plugins:** small JavaScript programs that add commands, menu items, shortcuts and status bar items, run programs,
-  read files and react to your text. Off until you turn them on, with the permissions each one asks for shown
-  first. See [Plugins](#plugins).
+  read files and react to your text, and can reshape the window: sidebars, tabs, themes, a different title bar.
+  Off until you turn them on, with the permissions each one asks for shown first. **NoteCode** is a bundled plugin
+  that turns the app into a VSCode-style code editor. See [Plugins](#plugins).
 - **Skins:** load real Winamp `.wsz` skins, or the app's own `.npsz` format, which adds pictures drawn for this app.
   Six original skins are included, and hovering one in the menu previews it. See [Skins](#skins).
 
@@ -148,6 +149,14 @@ Plugins let anyone change what Notepad4Mac does without touching the app. A plug
 They run on JavaScriptCore, which is part of macOS, so the app stays the same size, and no engine is started unless a
 plugin that needs one is turned on.
 
+- **NoteCode:** a code editor in the box: turn it on in *Plugins > Manage Plugins…* and the window gets an
+  Explorer, Search and Run panel, tabs, line numbers, syntax colours for 20 languages, bracket matching, auto-indent,
+  ⌘P, ⇧⌘P, ⇧⌘F, ⌘/ and the Dark+ and Light+ themes. It is made only from the public plugin API and can only touch
+  the folders you open for it.
+
+  ![NoteCode, dark](docs/images/notecode-dark.png)
+  ![NoteCode, light](docs/images/notecode-light.png)
+
 - **Install:** *Plugins > Install Plugin…* (a `.n4mplugin` or a folder), or drop a folder into
   *Plugins > Open Plugins Folder*. Then *Plugins > Manage Plugins…* and tick it.
 - **Trust:** a plugin is a program. Turning one on shows what it asks for (read files, write files, run programs,
@@ -172,11 +181,15 @@ What the API covers today:
 | Commands and keys | Commands, menu items in any menu (new menus too), shortcuts with `when` conditions |
 | Editor | Read and change the text and the selection, with undo, in UTF-16 offsets |
 | Interface | Status bar items, toasts, prompts, confirms, a fuzzy quick-pick list |
+| Layout | Sidebars, an activity bar and bottom and right panels drawn from a small view tree (text, lists, trees, inputs, buttons, tabs, even a web view), plus an optional tab strip for several documents per window |
+| Editor | Line numbers and gutter marks, decorations, current-line and bracket highlight, auto-indent and auto-close, syntax colours from JSON grammars (20 included) |
 | Looks | Colour themes with fonts and syntax colours, and window chrome: native or hidden title bar, no menu strip, status bar on top, borderless |
 | Settings | A settings form drawn from `plugin.json`, per-plugin storage |
-| System (permission needed) | Files, programs, `https` to named hosts, the clipboard |
+| System (permission needed) | Files (optionally only in folders you open for the plugin), programs, `https` to named hosts, the clipboard |
 
-Ideas that fit the API: a word or reading-time counter, snippets, a Markdown preview command, "open in my other
+Ideas that fit the API: a Zen writing mode (hidden chrome, wide margins, typewriter font), a Markdown notebook with a
+file tree and live outline, a log viewer that colours levels and tails a file, a Git panel (`process`), a JSON or CSV
+inspector in the sidebar, a retro-terminal look, a word or reading-time counter, snippets, a Markdown preview command, "open in my other
 editor", Git status in the status bar, a pomodoro timer, a translate-selection command (`network`), a notes-to-Notion
 sync, a daily-journal file creator, format-on-save by running `prettier` (`process`).
 
@@ -196,7 +209,8 @@ Sources/NotepadCore/Plugins/  Plugin manifest, packages, consent, key bindings a
 Sources/Notepad4Mac/    AppKit app: windows, drawn controls, menus, skin rendering.
 Sources/Notepad4Mac/Plugins/  The plugin manager, its windows and the bridge from JavaScript to the app.
 Tests/NotepadCoreTests/ Swift Testing suites for the core.
-Resources/              App icon, the six bundled skins (.npsz) and the notepad4mac launcher.
+Resources/              App icon, the six bundled skins (.npsz), the notepad4mac launcher, Grammars/ (syntax
+                        colours) and Plugins/ (NoteCode).
 Scripts/                build-app.sh, release.sh, plus make-icon.swift and make-skins.swift, which generate the icon and
                         the original skins from code.
 Examples/Plugins/       Small working plugins.
