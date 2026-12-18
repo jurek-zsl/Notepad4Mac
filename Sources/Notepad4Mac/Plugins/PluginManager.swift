@@ -1,0 +1,554 @@
+import AppKit
+import NotepadCore
+
+extension Notification.Name {
+    /// Plugins were enabled, disabled, reloaded or switched off: menus, status items and key bindings must be rebuilt.
+    static let pluginsDidChange = Notification.Name("Notepad4Mac.pluginsDidChange")
+    static let pluginLogDidChange = Notification.Name("Notepad4Mac.pluginLogDidChange")
+}
+
+struct InstalledPlugin {
+    enum Status: Equatable {
+        case off
+        case needsApproval       // enabled, but it asks for more than the user agreed to
+        case running
+        case quarantined(String)
+        case invalid(String)
+
+        var text: String {
+            switch self {
+            case .off: return "Off"
+            case .needsApproval: return "Needs approval"
+            case .running: return "On"
+            case let .quarantined(reason): return "Switched off: \(reason)"
+            case let .invalid(reason): return "Invalid: \(reason)"
+            }
+        }
+    }
+
+    var folder: URL
+    var manifest: PluginManifest?
+    var error: String?
+    var id: String { manifest?.id ?? folder.lastPathComponent }
+    var name: String { manifest?.name ?? folder.lastPathComponent }
+}
+
+struct PluginStatusItem {
+    var plugin: String
+    var id: String
+    var text: String
+    var tooltip: String
+    var align: StatusAlign
+}
+
+struct PluginCommandInfo {
+    var id: String
+    var title: String
+    var plugin: String
+}
+
+/// Finds installed plugins, keeps what the user enabled and agreed to, starts and stops their engines, and collects what they
+/// contribute (menus, key bindings, status items). Main thread only, except where noted.
+final class PluginManager {
+    static let shared = PluginManager()
+
+    private static let enabledKey = "pluginsEnabled"
+    private static let consentKey = "pluginConsent"
+    private static let seededKey = "pluginsSeeded"
+
+    private let env = ProcessInfo.processInfo.environment
+    /// `NOTEPAD_NOPLUGINS=1`: every plugin stays off for this run.
+    let safeMode: Bool
+    /// `NOTEPAD_PLUGINS=id,id`: these run for this run without asking and nothing is saved.
+    private let envEnabled: Set<String>?
+    private let callbackLimit: TimeInterval
+    private let loadLimit: TimeInterval
+
+    private(set) var plugins: [InstalledPlugin] = []
+    private var runtimes: [String: PluginRuntime] = [:]
+    private var bridges: [String: JSBridge] = [:]
+    private var consent: PluginConsentStore
+    private var started: Set<String> = []        // enabled plugins that are running (with or without an engine yet)
+    private var dynamicCommands: [PluginCommandInfo] = []
+    private(set) var statusItems: [PluginStatusItem] = []
+    private var managerLog: [String] = []
+    private var keyMonitor: Any?
+    private var stamps: [String: Int] = [:]
+    private var reloadTimer: Timer?
+
+    private(set) var menuContributions: [PluginMenuContribution] = []
+    private(set) var bindings: [(plugin: String, command: String, shortcut: Shortcut, when: WhenClause?)] = []
+
+    private init() {
+        safeMode = env["NOTEPAD_NOPLUGINS"] != nil
+        envEnabled = env["NOTEPAD_PLUGINS"].map { Set($0.split(separator: ",").map(String.init)) }
+        let override = env["NOTEPAD_PLUGINLIMIT"].flatMap(TimeInterval.init)   // tests shorten the limits
+        callbackLimit = override ?? 2
+        loadLimit = override.map { $0 * 5 } ?? 10
+        consent = PluginConsentStore(
+            load: { UserDefaults.standard.dictionary(forKey: PluginManager.consentKey) as? [String: String] ?? [:] },
+            save: { UserDefaults.standard.set($0, forKey: PluginManager.consentKey) })
+    }
+
+    // MARK: folders
+
+    var pluginsFolder: URL {
+        if let dir = env["NOTEPAD_PLUGINSDIR"] { return URL(fileURLWithPath: dir, isDirectory: true) }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appendingPathComponent("Notepad4Mac/Plugins", isDirectory: true)
+    }
+
+    /// Plugins that ship inside the app are copied to the plugins folder once, so people can read and edit them (they stay off).
+    private func seedBundledPlugins() {
+        guard env["NOTEPAD_PLUGINSDIR"] == nil, let bundled = Bundle.main.resourceURL?.appendingPathComponent("Plugins", isDirectory: true),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: bundled.path) else { return }
+        var seeded = Set(UserDefaults.standard.stringArray(forKey: Self.seededKey) ?? [])
+        let fm = FileManager.default
+        for name in names.sorted() where !name.hasPrefix(".") && !seeded.contains(name) {
+            let destination = pluginsFolder.appendingPathComponent(name, isDirectory: true)
+            if !fm.fileExists(atPath: destination.path) {
+                try? fm.createDirectory(at: pluginsFolder, withIntermediateDirectories: true)
+                try? fm.copyItem(at: bundled.appendingPathComponent(name), to: destination)
+            }
+            seeded.insert(name)
+        }
+        UserDefaults.standard.set(Array(seeded), forKey: Self.seededKey)
+    }
+
+    // MARK: lifecycle
+
+    /// At launch: seeds bundled plugins, lists what is installed, starts what is enabled.
+    func start() {
+        seedBundledPlugins()
+        ActionRouter.shared.pluginCommandHandler = { [weak self] id in self?.runCommand(id) }
+        ActionRouter.shared.pluginActionHandler = { [weak self] in self?.perform($0) }
+        reload()
+    }
+
+    /// Stops every plugin, reads the folder again and starts the enabled ones.
+    func reload() {
+        stopAll()
+        scan()
+        for plugin in plugins where plugin.manifest != nil && isEnabled(plugin.id) { startPlugin(plugin) }
+        rebuild()
+        updateReloadTimer()
+    }
+
+    private func stopAll() {
+        runtimes.values.forEach { $0.stop() }
+        runtimes = [:]
+        bridges = [:]
+        started = []
+        dynamicCommands = []
+        statusItems = []
+    }
+
+    private func scan() {
+        plugins = []
+        let fm = FileManager.default
+        let folders = ((try? fm.contentsOfDirectory(at: pluginsFolder, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+            .filter { !$0.lastPathComponent.hasPrefix(".") && (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        var seen: Set<String> = []
+        for folder in folders {
+            var plugin = InstalledPlugin(folder: folder)
+            do {
+                let url = folder.appendingPathComponent(PluginPackage.manifestName)
+                guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { throw ManifestError.missing("plugin.json") }
+                guard size <= PluginManifest.maxBytes else { throw ManifestError.tooLarge }
+                let manifest = try PluginManifest.parse(try Data(contentsOf: url))
+                guard seen.insert(manifest.id).inserted else { throw ManifestError.invalid("id (another folder has the same id)") }
+                plugin.manifest = manifest
+            } catch {
+                plugin.error = Self.describe(error)
+                log("Cannot use \(folder.lastPathComponent): \(plugin.error ?? "")")
+            }
+            plugins.append(plugin)
+        }
+    }
+
+    static func describe(_ error: Error) -> String {
+        switch error {
+        case ManifestError.notJSON: return "plugin.json is not valid JSON"
+        case ManifestError.notObject: return "plugin.json must be a JSON object"
+        case ManifestError.tooLarge: return "plugin.json is too large"
+        case let ManifestError.missing(f): return "plugin.json has no “\(f)”"
+        case let ManifestError.invalid(f): return "“\(f)” in plugin.json is not valid"
+        case let ManifestError.unsupportedAPI(v): return "it needs plugin API \(v); this app has API \(PluginManifest.currentAPI)"
+        default: return error.localizedDescription
+        }
+    }
+
+    private func startPlugin(_ plugin: InstalledPlugin) {
+        guard let manifest = plugin.manifest, isGranted(manifest) else { return }
+        started.insert(manifest.id)
+        stamps[manifest.id] = Self.stamp(of: plugin.folder)
+        if manifest.main != nil, manifest.activate == .startup { startRuntime(manifest, folder: plugin.folder) }
+    }
+
+    @discardableResult
+    private func startRuntime(_ manifest: PluginManifest, folder: URL) -> PluginRuntime? {
+        if let existing = runtimes[manifest.id] { return existing }
+        guard let main = manifest.main else { return nil }
+        let url = folder.appendingPathComponent(main)
+        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= 4 * 1024 * 1024,
+              let source = try? String(contentsOf: url, encoding: .utf8) else {
+            log("\(manifest.name): cannot read \(main)")
+            return nil
+        }
+        let bridge = JSBridge(manifest: manifest, folder: folder)
+        let runtime = PluginRuntime(manifest: manifest, source: source, host: bridge, callbackLimit: callbackLimit, loadLimit: loadLimit)
+        bridges[manifest.id] = bridge
+        runtimes[manifest.id] = runtime
+        runtime.load()
+        return runtime
+    }
+
+    // MARK: enabled and consent
+
+    func isEnabled(_ id: String) -> Bool {
+        if safeMode { return false }
+        if let envEnabled { return envEnabled.contains(id) }
+        return (UserDefaults.standard.stringArray(forKey: Self.enabledKey) ?? []).contains(id)
+    }
+
+    private func isGranted(_ manifest: PluginManifest) -> Bool { envEnabled != nil || consent.isGranted(manifest) }
+
+    func status(of plugin: InstalledPlugin) -> InstalledPlugin.Status {
+        guard let manifest = plugin.manifest else { return .invalid(plugin.error ?? "unknown problem") }
+        if case let .quarantined(reason)? = runtimes[manifest.id]?.state { return .quarantined(reason) }
+        guard isEnabled(manifest.id) else { return .off }
+        return started.contains(manifest.id) ? .running : .needsApproval
+    }
+
+    /// Turns a plugin on (asking first if it has not been approved) or off. False if the user declined.
+    @discardableResult
+    func setEnabled(_ id: String, _ on: Bool) -> Bool {
+        guard let plugin = plugins.first(where: { $0.id == id }), let manifest = plugin.manifest else { return false }
+        var enabled = Set(UserDefaults.standard.stringArray(forKey: Self.enabledKey) ?? [])
+        if on {
+            if !consent.isGranted(manifest) {
+                guard ConsentPanel.ask(for: manifest) else { return false }
+                consent.grant(manifest)
+            }
+            enabled.insert(id)
+        } else {
+            enabled.remove(id)
+        }
+        UserDefaults.standard.set(Array(enabled), forKey: Self.enabledKey)
+        restart(plugin)
+        return true
+    }
+
+    private func restart(_ plugin: InstalledPlugin) {
+        stopPlugin(plugin.id)
+        if isEnabled(plugin.id) { startPlugin(plugin) }
+        rebuild()
+        updateReloadTimer()
+    }
+
+    private func stopPlugin(_ id: String) {
+        runtimes[id]?.stop()
+        runtimes[id] = nil
+        bridges[id] = nil
+        started.remove(id)
+        dynamicCommands.removeAll { $0.plugin == id }
+        statusItems.removeAll { $0.plugin == id }
+    }
+
+    func uninstall(_ id: String) {
+        guard let plugin = plugins.first(where: { $0.id == id }) else { return }
+        stopPlugin(id)
+        var enabled = Set(UserDefaults.standard.stringArray(forKey: Self.enabledKey) ?? [])
+        enabled.remove(id)
+        UserDefaults.standard.set(Array(enabled), forKey: Self.enabledKey)
+        consent.revoke(id: id)
+        try? FileManager.default.trashItem(at: plugin.folder, resultingItemURL: nil)
+        reload()
+    }
+
+    // MARK: installing
+
+    /// Installs a `.n4mplugin` (zip) or a plugin folder into the plugins folder; it stays off. Returns the plugin id.
+    func install(from url: URL) throws -> String {
+        let fm = FileManager.default
+        var isDirectory: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory) else { throw PluginInstallError.noManifest }
+        let id: String
+        if isDirectory.boolValue {
+            let package = try PluginPackage(folder: url)
+            id = package.manifest.id
+            let destination = pluginsFolder.appendingPathComponent(id, isDirectory: true)
+            if fm.fileExists(atPath: destination.path) { guard Self.confirmReplace(package.manifest.name) else { throw CancellationError() } }
+            try fm.createDirectory(at: pluginsFolder, withIntermediateDirectories: true)
+            stopPlugin(id)
+            if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
+            try fm.copyItem(at: url, to: destination)
+        } else {
+            let data = try Data(contentsOf: url)
+            let package = try PluginPackage(zip: data)
+            let exists = fm.fileExists(atPath: pluginsFolder.appendingPathComponent(package.manifest.id).path)
+            if exists { guard Self.confirmReplace(package.manifest.name) else { throw CancellationError() } }
+            stopPlugin(package.manifest.id)
+            id = try PluginInstaller.install(data, into: pluginsFolder, replace: exists)
+        }
+        reload()
+        return id
+    }
+
+    private static func confirmReplace(_ name: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Replace “\(name)”?"
+        alert.informativeText = "A plugin with the same id is already installed. Its settings are kept."
+        alert.addButton(withTitle: "Replace")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    // MARK: commands
+
+    var allCommands: [PluginCommandInfo] {
+        var list: [PluginCommandInfo] = []
+        for plugin in plugins where started.contains(plugin.id) && !isQuarantined(plugin.id) {
+            for c in plugin.manifest?.contributes.commands ?? [] { list.append(PluginCommandInfo(id: c.id, title: c.title, plugin: plugin.id)) }
+        }
+        for c in dynamicCommands where started.contains(c.plugin) && !isQuarantined(c.plugin) && !list.contains(where: { $0.id == c.id }) { list.append(c) }
+        return list
+    }
+
+    func registerDynamicCommand(plugin: String, id: String) {
+        guard !allCommands.contains(where: { $0.id == id }) else { return }
+        dynamicCommands.append(PluginCommandInfo(id: id, title: id, plugin: plugin))
+    }
+
+    func runCommand(_ id: String, args: [Any] = []) {
+        guard let info = allCommands.first(where: { $0.id == id }), let plugin = plugins.first(where: { $0.id == info.plugin }),
+              let manifest = plugin.manifest else { return }
+        let runtime = runtimes[manifest.id] ?? startRuntime(manifest, folder: plugin.folder)
+        runtime?.runCommand(id, args: args)
+    }
+
+    private func isQuarantined(_ id: String) -> Bool {
+        if case .quarantined? = runtimes[id]?.state { return true }
+        return false
+    }
+
+    // MARK: contributions
+
+    /// Recomputes menus, key bindings and the key monitor; tells the windows.
+    private func rebuild() {
+        var contributions: [PluginMenuContribution] = []
+        var wanted: [(plugin: String, command: String, shortcut: Shortcut, when: WhenClause?)] = []
+        var overridable: Set<String> = []
+        let live = plugins.compactMap { p -> InstalledPlugin? in started.contains(p.id) && !isQuarantined(p.id) ? p : nil }
+        for plugin in live {
+            guard let m = plugin.manifest else { continue }
+            if m.permissions.contains(.keysOverride) { overridable.insert(m.id) }
+            for k in m.contributes.keybindings {
+                guard let shortcut = KeyBinding.parse(k.key) else { log("\(m.name): “\(k.key)” is not a usable shortcut"); continue }
+                let when = k.when.flatMap(WhenClause.init)
+                if k.when != nil, when == nil { log("\(m.name): cannot read the condition “\(k.when ?? "")”"); continue }
+                wanted.append((m.id, k.command, shortcut, when))
+            }
+        }
+        let builtIn = Set(MenuModel.menus.flatMap { Self.shortcuts(in: $0.entries) })
+        let verdict = PluginKeyResolver.accepted(wanted.map { ($0.plugin, $0.shortcut) }, builtIn: builtIn, overridable: overridable)
+        var accepted: [(plugin: String, command: String, shortcut: Shortcut, when: WhenClause?)] = []
+        var remaining = verdict.accepted
+        for binding in wanted {
+            if let i = remaining.firstIndex(where: { $0.0 == binding.plugin && $0.1 == binding.shortcut }) { accepted.append(binding); remaining.remove(at: i) }
+            else { log("A shortcut of \(binding.plugin) is ignored: a built-in item already uses it") }
+        }
+        bindings = accepted
+
+        for plugin in live {
+            guard let m = plugin.manifest else { continue }
+            let hide = m.permissions.contains(.window) ? m.contributes.hideMenuItems : []
+            if !m.permissions.contains(.window), !m.contributes.hideMenuItems.isEmpty { log("\(m.name): hiding menu items needs the “window” permission") }
+            var any = false
+            for (menu, items) in m.contributes.menus.sorted(by: { $0.key < $1.key }) {
+                var entries: [MenuEntry] = []
+                for item in items {
+                    if item.separatorBefore, !entries.isEmpty { entries.append(.separator) }
+                    let title = m.contributes.commands.first { $0.id == item.command }?.title ?? item.command
+                    let shortcut = bindings.first { $0.plugin == m.id && $0.command == item.command && $0.when == nil }?.shortcut
+                    entries.append(.command(id: item.command, title: title, shortcut: shortcut))
+                }
+                contributions.append(PluginMenuContribution(menu: menu, entries: entries, hide: any ? [] : hide))
+                any = true
+            }
+            if !any, !hide.isEmpty { contributions.append(PluginMenuContribution(menu: "Plugins", entries: [], hide: hide)) }
+        }
+        menuContributions = contributions
+        installKeyMonitor()
+        NotificationCenter.default.post(name: .pluginsDidChange, object: nil)
+        NotificationCenter.default.post(name: .pluginLogDidChange, object: nil)
+    }
+
+    private static func shortcuts(in entries: [MenuEntry]) -> [Shortcut] {
+        entries.flatMap { entry -> [Shortcut] in
+            switch entry {
+            case let .item(_, _, shortcut, _): return shortcut.map { [$0] } ?? []
+            case let .submenu(_, sub): return shortcuts(in: sub)
+            default: return []
+            }
+        }
+    }
+
+    private func installKeyMonitor() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
+        guard !bindings.isEmpty else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            let context = self.whenContext()
+            for binding in self.bindings where binding.shortcut.matches(event) && (binding.when?.evaluate(context) ?? true) {
+                self.runCommand(binding.command)
+                return nil
+            }
+            return event
+        }
+    }
+
+    func whenContext() -> [String: String] {
+        let controller = ActionRouter.shared.activeController
+        let textView = controller?.editor.textView
+        let focused = textView != nil && NSApp.keyWindow?.firstResponder === textView
+        let selected = (textView?.selectedRange().length ?? 0) > 0
+        return ["editorFocus": focused ? "true" : "false", "hasSelection": selected ? "true" : "false",
+                "language": controller?.doc.url?.pathExtension.lowercased() ?? ""]
+    }
+
+    // MARK: status items
+
+    func setStatusItem(plugin: String, id: String, text: String, tooltip: String) {
+        let align = plugins.first { $0.id == plugin }?.manifest?.contributes.statusItems.first { $0.id == id }?.align ?? .right
+        if let i = statusItems.firstIndex(where: { $0.plugin == plugin && $0.id == id }) {
+            if text.isEmpty { statusItems.remove(at: i) } else { statusItems[i].text = text; statusItems[i].tooltip = tooltip }
+        } else if !text.isEmpty {
+            statusItems.append(PluginStatusItem(plugin: plugin, id: id, text: text, tooltip: tooltip, align: align))
+        }
+        NotificationCenter.default.post(name: .pluginsDidChange, object: nil)
+    }
+
+    func statusItemClicked(plugin: String, id: String) { runtimes[plugin]?.emit("ui.statusItemClick", ["id": id]) }
+
+    // MARK: events from engines
+
+    /// Called on the main thread by a plugin's bridge.
+    func runtimeEvent(plugin: String, kind: PluginEventKind) {
+        if kind == .state { rebuild() } else { NotificationCenter.default.post(name: .pluginLogDidChange, object: nil) }
+    }
+
+    func emit(to plugin: String, _ event: String, _ payload: [String: Any]) { runtimes[plugin]?.emit(event, payload) }
+
+    func emitToAll(_ event: String, _ payload: [String: Any]) { runtimes.values.forEach { $0.emit(event, payload) } }
+
+    // MARK: log and reports
+
+    func log(_ line: String) {
+        managerLog.append(line)
+        if managerLog.count > 200 { managerLog.removeFirst(managerLog.count - 200) }
+        NotificationCenter.default.post(name: .pluginLogDidChange, object: nil)
+    }
+
+    var logText: String {
+        var lines = managerLog.map { "[app] \($0)" }
+        for id in runtimes.keys.sorted() { lines += (runtimes[id]?.logLines ?? []).map { "[\(id)] \($0)" } }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Debug hook output: one line per plugin, then how many engines exist.
+    func report() -> String {
+        var lines = plugins.map { "\($0.id) | \(status(of: $0).text)" }
+        lines.append("engines=\(PluginRuntime.liveCount)")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: menu actions
+
+    private func perform(_ action: AppAction) {
+        switch action {
+        case .pluginManager: PluginManagerWindow.shared.show()
+        case .pluginLog: PluginLogWindow.shared.show()
+        case .pluginReload: reload()
+        case .pluginOpenFolder:
+            try? FileManager.default.createDirectory(at: pluginsFolder, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(pluginsFolder)
+        case .pluginInstall: installFromPanel()
+        default: break
+        }
+    }
+
+    private func installFromPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Install Plugin"
+        panel.message = "Choose a plugin file (.n4mplugin) or a plugin folder. It stays off until you turn it on."
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let id = try install(from: url)
+            PluginManagerWindow.shared.show(selecting: id)
+        } catch is CancellationError {
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Cannot install this plugin"
+            alert.informativeText = Self.describe(error)
+            alert.runModal()
+        }
+    }
+
+    // MARK: hot reload
+
+    /// Folder plugins that are on reload themselves when a file in them changes.
+    private func updateReloadTimer() {
+        reloadTimer?.invalidate()
+        reloadTimer = nil
+        guard !started.isEmpty else { return }
+        reloadTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.checkForEdits() }
+    }
+
+    private func checkForEdits() {
+        for plugin in plugins where started.contains(plugin.id) {
+            let now = Self.stamp(of: plugin.folder)
+            if let before = stamps[plugin.id], before != now {
+                log("\(plugin.name) changed on disk: reloading")
+                reload()
+                return
+            }
+        }
+    }
+
+    private static func stamp(of folder: URL) -> Int {
+        var hasher = Hasher()
+        let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey], options: [.skipsHiddenFiles])
+        var count = 0
+        while let url = walker?.nextObject() as? URL, count < 500 {
+            let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            hasher.combine(url.lastPathComponent)
+            hasher.combine(v?.contentModificationDate)
+            hasher.combine(v?.fileSize)
+            count += 1
+        }
+        return hasher.finalize()
+    }
+}
+
+extension Shortcut {
+    /// Whether a key-down event is this shortcut.
+    func matches(_ event: NSEvent) -> Bool {
+        var wanted: NSEvent.ModifierFlags = []
+        if command { wanted.insert(.command) }
+        if option { wanted.insert(.option) }
+        if shift { wanted.insert(.shift) }
+        if control { wanted.insert(.control) }
+        guard event.modifierFlags.intersection([.command, .option, .shift, .control]) == wanted else { return false }
+        if key.count == 1 { return event.charactersIgnoringModifiers?.lowercased() == key }
+        let codes: [String: [UInt16]] = ["enter": [36, 76], "tab": [48], "escape": [53], "space": [49], "up": [126], "down": [125], "left": [123],
+                                          "right": [124], "backspace": [51], "delete": [117],
+                                          "f1": [122], "f2": [120], "f3": [99], "f4": [118], "f5": [96], "f6": [97], "f7": [98], "f8": [100],
+                                          "f9": [101], "f10": [109], "f11": [103], "f12": [111]]
+        return codes[key]?.contains(event.keyCode) ?? false
+    }
+}

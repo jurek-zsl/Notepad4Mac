@@ -197,7 +197,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         appItem.submenu = appMenu
         main.addItem(appItem)
 
-        for spec in MenuModel.menus {
+        for spec in MenuModel.menus(skinNames: [], recentPaths: [], plugins: PluginManager.shared.menuContributions) {
             let item = NSMenuItem(title: spec.title, action: nil, keyEquivalent: "")
             item.submenu = makeMenu(title: spec.title, entries: spec.entries)
             main.addItem(item)
@@ -219,7 +219,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     /// The Skins submenu lists whatever is in the skins folder right now, Open Recent the files opened lately.
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu.title == Self.skinsMenuTitle || menu.title == Self.recentMenuTitle else { return }
-        let specs = MenuModel.menus(skinNames: SkinStore.shared.installedNames, recentPaths: Self.recentPaths)
+        let specs = MenuModel.menus(skinNames: SkinStore.shared.installedNames, recentPaths: Self.recentPaths, plugins: PluginManager.shared.menuContributions)
         for spec in specs {
             for case let .submenu(title, entries) in spec.entries where title == menu.title {
                 menu.removeAllItems()

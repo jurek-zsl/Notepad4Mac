@@ -98,6 +98,8 @@ public struct PluginManifest: Equatable, Sendable {
     public var permissions: [PluginPermission] = []
     public var activate: PluginActivation = .startup
     public var tabs = false
+    /// Host names `n4m.net.fetch` may reach (`example.com`, or `*.example.com` for its subdomains). Needs the `network` permission.
+    public var hosts: [String] = []
     public var contributes = PluginContributions()
 
     public static func parse(_ data: Data, supportedAPI: Int = PluginManifest.currentAPI) throws -> PluginManifest {
@@ -149,6 +151,13 @@ public struct PluginManifest: Equatable, Sendable {
                 m.activate = .onLanguage(String(s.dropFirst("onLanguage:".count)))
             }
         }
+        if let value = root["hosts"] {
+            guard let list = value.array else { throw ManifestError.invalid("hosts") }
+            for item in list {
+                guard let host = item.string?.lowercased(), isValid(host: host) else { throw ManifestError.invalid("hosts") }
+                if !m.hosts.contains(host) { m.hosts.append(host) }
+            }
+        }
         if let value = root["tabs"] {
             guard let b = value.bool else { throw ManifestError.invalid("tabs") }
             m.tabs = b
@@ -166,6 +175,19 @@ public struct PluginManifest: Equatable, Sendable {
         guard (1...100).contains(id.count), !id.contains(".."), let first = id.first, let last = id.last else { return false }
         guard first != ".", last != ".", first != "-", last != "-" else { return false }
         return id.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "." || $0 == "-" }
+    }
+
+    /// `example.com` or `*.example.com`: letters, digits, dots and dashes, at least one dot.
+    public static func isValid(host: String) -> Bool {
+        let name = host.hasPrefix("*.") ? String(host.dropFirst(2)) : host
+        guard name.count <= 253, name.contains("."), !name.hasPrefix("."), !name.hasSuffix("."), !name.contains("..") else { return false }
+        return name.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "." || $0 == "-" }
+    }
+
+    /// Whether `host` (from a URL) is allowed by the `hosts` list.
+    public func allows(host: String) -> Bool {
+        let h = host.lowercased()
+        return hosts.contains { $0 == h || ($0.hasPrefix("*.") && h.hasSuffix($0.dropFirst(1))) }
     }
 
     /// A path inside the plugin folder: no leading slash, no `..`, no backslash, no NUL.

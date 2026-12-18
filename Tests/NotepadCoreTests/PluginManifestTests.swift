@@ -107,6 +107,23 @@ final class PluginManifestTests: XCTestCase {
         XCTAssertThrowsError(try parse(json)) { XCTAssertEqual($0 as? ManifestError, .invalid("contributes.commands")) }
     }
 
+    func testHostsParsedAndMatched() throws {
+        let m = try parse(#"{"id":"a","name":"Z","version":"1","apiVersion":1,"permissions":["network"],"hosts":["Example.com","*.cdn.example.org"]}"#)
+        XCTAssertEqual(m.hosts, ["example.com", "*.cdn.example.org"])
+        XCTAssertTrue(m.allows(host: "EXAMPLE.com"))
+        XCTAssertTrue(m.allows(host: "a.cdn.example.org"))
+        XCTAssertFalse(m.allows(host: "cdn.example.org"))      // the wildcard needs a subdomain
+        XCTAssertFalse(m.allows(host: "evilexample.com"))
+        XCTAssertFalse(m.allows(host: "example.com.evil.net"))
+    }
+
+    func testBadHostsRejected() {
+        for host in ["localhost", "a b.com", "http://x.com", "x.com/path", ".x.com"] {
+            let json = #"{"id":"a","name":"Z","version":"1","apiVersion":1,"hosts":["\#(host)"]}"#
+            XCTAssertThrowsError(try parse(json), host) { XCTAssertEqual($0 as? ManifestError, .invalid("hosts"), host) }
+        }
+    }
+
     func testPermissionSummariesAreNonEmpty() {
         for p in PluginPermission.allCases { XCTAssertFalse(p.summary.isEmpty) }
     }

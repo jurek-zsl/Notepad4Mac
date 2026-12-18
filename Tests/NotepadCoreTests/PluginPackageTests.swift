@@ -147,6 +147,12 @@ final class PluginConsentTests: XCTestCase {
         XCTAssertTrue(s.isGranted(try manifest(#"["window","files:read"]"#, version: "2.0.0")))
     }
 
+    func testNewHostInvalidatesConsent() throws {
+        var s = store()
+        s.grant(try PluginManifest.parse(Data(#"{"id":"a.b","name":"N","version":"1","apiVersion":1,"permissions":["network"],"hosts":["a.com"]}"#.utf8)))
+        XCTAssertFalse(s.isGranted(try PluginManifest.parse(Data(#"{"id":"a.b","name":"N","version":"1","apiVersion":1,"permissions":["network"],"hosts":["a.com","b.com"]}"#.utf8))))
+    }
+
     func testRevoke() throws {
         var s = store()
         let m = try manifest("[]")

@@ -30,6 +30,18 @@ enum DebugHooks {
         AppearanceManager.shared.preference = preference
     }
 
+    /// NOTEPAD_PLUGINREPORT=/path.txt writes each plugin's status and the number of JavaScript engines after
+    /// NOTEPAD_PLUGINREPORTDELAY seconds (default 2); NOTEPAD_EXIT_AFTER_REPORT=1 then quits.
+    static func schedulePluginReport() {
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["NOTEPAD_PLUGINREPORT"] else { return }
+        let delay = env["NOTEPAD_PLUGINREPORTDELAY"].flatMap(Double.init) ?? 2
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            try? PluginManager.shared.report().write(toFile: path, atomically: true, encoding: .utf8)
+            if env["NOTEPAD_EXIT_AFTER_REPORT"] != nil { NSApp.terminate(nil) }
+        }
+    }
+
     static func install(for controller: NotepadWindowController) {
         if ProcessInfo.processInfo.environment["NOTEPAD_FULLSCREEN"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { controller.window?.toggleFullScreen(nil) }

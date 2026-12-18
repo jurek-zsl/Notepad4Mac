@@ -11,7 +11,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DebugHooks.applyEnvironmentAppearance()
         SkinStore.shared.seedBundledSkins()
         SkinStore.shared.restoreSelection()
+        PluginManager.shared.start()
         NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
+        NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { _ in
+            NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
+        }
+        DebugHooks.schedulePluginReport()
         restoreRecoveredDocuments()
         reopenLastSession()
         if controllers.isEmpty { newWindow() }

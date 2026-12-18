@@ -392,7 +392,20 @@ public final class PluginRuntime: @unchecked Sendable {
           execute: function (id) { return rawCall('commands', 'execute', Array.prototype.slice.call(arguments)); }
         }
       };
-      ['window', 'documents', 'editor', 'ui', 'files', 'process', 'net', 'clipboard', 'storage', 'settings', 'workspace'].forEach(function (ns) { n4m[ns] = namespace([ns]); });
+      ['window', 'documents', 'editor', 'files', 'process', 'net', 'clipboard', 'storage', 'settings', 'workspace'].forEach(function (ns) { n4m[ns] = namespace([ns]); });
+      // n4m.ui is the generic namespace plus statusItem, whose onClick function stays here (functions cannot cross to the app).
+      var clickHandlers = {}, ui = namespace(['ui']);
+      n4m.ui = new Proxy(ui, {
+        get: function (target, prop) {
+          if (prop !== 'statusItem') return target[prop];
+          return function (id, options) {
+            var plain = {}; options = options || {};
+            Object.keys(options).forEach(function (k) { if (typeof options[k] !== 'function') plain[k] = options[k]; });
+            if (typeof options.onClick === 'function') clickHandlers[id] = options.onClick;
+            return rawCall('ui', 'statusItem', [id, plain]);
+          };
+        }
+      });
       global.n4m = n4m;
       global.__n4m_runCommand = function (id, args) {
         var fn = commands[id];
@@ -400,6 +413,9 @@ public final class PluginRuntime: @unchecked Sendable {
         return fn.apply(null, args || []);
       };
       global.__n4m_dispatch = function (event, payload) {
+        if (event === 'ui.statusItemClick' && payload && clickHandlers[payload.id]) {
+          try { clickHandlers[payload.id](); } catch (e) { rawLog('error', String(e && e.message || e)); }
+        }
         var l = listeners[event]; if (!l) return;
         l.slice().forEach(function (fn) { try { fn(payload); } catch (e) { rawLog('error', String(e && e.message || e)); } });
       };

@@ -2,10 +2,10 @@ import CryptoKit
 import Foundation
 
 extension PluginManifest {
-    /// Identifies what the user agreed to: the set of permissions, in any order. A new version with the same permissions
+    /// Identifies what the user agreed to: the set of permissions and network hosts, in any order. A new version with the same permissions
     /// keeps its consent; asking for more (or different) ones does not.
     public var permissionFingerprint: String {
-        let text = permissions.map(\.rawValue).sorted().joined(separator: ",")
+        let text = permissions.map(\.rawValue).sorted().joined(separator: ",") + ";" + hosts.sorted().joined(separator: ",")
         return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }

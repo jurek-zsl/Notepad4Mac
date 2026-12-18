@@ -7,7 +7,7 @@ final class MenuStripView: ThemedView {
 
     /// Under a skin with the status bar hidden, the file name is shown at the right end of the strip.
     var documentLabel: String? { didSet { needsDisplay = true } }
-    private let menus = MenuModel.menus
+    private var menus = MenuModel.menus(skinNames: [], recentPaths: [], plugins: PluginManager.shared.menuContributions)
     private var hoverIndex: Int?
     private var openIndex: Int?
     private var openedByHover = false
@@ -21,6 +21,14 @@ final class MenuStripView: ThemedView {
 
     init() {
         super.init(background: { $0.menuStrip })
+        // Plugins can add and remove menus.
+        observers.append(NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.closeMenu()
+            self.hoverIndex = nil
+            self.menus = MenuModel.menus(skinNames: [], recentPaths: [], plugins: PluginManager.shared.menuContributions)
+            self.needsDisplay = true
+        })
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -126,7 +134,7 @@ final class MenuStripView: ThemedView {
                 DispatchQueue.main.async { ActionRouter.shared.runPluginCommand(id) }
             })
         // Rebuilt on every open so View > Skins and File > Open Recent list what exists right now.
-        let entries = MenuModel.menus(skinNames: SkinStore.shared.installedNames, recentPaths: ActionRouter.recentPaths)[i].entries
+        let entries = MenuModel.menus(skinNames: SkinStore.shared.installedNames, recentPaths: ActionRouter.recentPaths, plugins: PluginManager.shared.menuContributions)[i].entries
         let p = DropdownPanel(entries: entries, context: context)
         let cell = window.convertToScreen(convert(cellRect(i), to: nil))
         p.show(topLeft: NSPoint(x: cell.minX, y: cell.minY))

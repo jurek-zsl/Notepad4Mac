@@ -161,6 +161,15 @@ final class PluginRuntimeTests: XCTestCase {
         XCTAssertTrue(host.calls.contains { $0.ns == "editor.gutter" && $0.method == "set" && $0.args.first == "git" })
     }
 
+    func testStatusItemOnClickStaysInJavaScript() throws {
+        let host = MockHost()
+        let rt = try make("n4m.ui.statusItem('w', { text: '0 words', onClick: function () { n4m.storage.set('clicked', 'yes'); } });", host: host)
+        rt.load(); rt.waitForIdle()
+        XCTAssertTrue(host.calls.contains { $0.ns == "ui" && $0.method == "statusItem" && $0.args.first == "w" })
+        rt.emit("ui.statusItemClick", ["id": "w"]); rt.waitForIdle()
+        XCTAssertTrue(host.has("storage", "set", ["clicked", "yes"]))
+    }
+
     func testSetTimeoutFiresAndClearTimeoutCancels() throws {
         let host = MockHost()
         let rt = try make("setTimeout(function () { n4m.storage.set('t', 'fired'); }, 30); var id = setTimeout(function () { n4m.storage.set('t', 'cancelled'); }, 30); clearTimeout(id);", host: host)
