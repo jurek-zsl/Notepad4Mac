@@ -10,6 +10,13 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     private let content = ThemedView(background: { $0.page })
     private let leftEdge = SkinEdgeView()
     private var contentLeading: NSLayoutConstraint!
+    private var rootView: ThemedView!
+    private var menuStripHeight: NSLayoutConstraint!
+    /// Status bar and editor pinned for a bar at the bottom (the default) or at the top (a plugin's `statusBar: "top"`).
+    private var statusBarBottomPin: NSLayoutConstraint!
+    private var statusBarTopPin: NSLayoutConstraint!
+    private var editorTopPlain, editorTopBelowStatus, editorBottomAboveStatus, editorBottomPlain: NSLayoutConstraint!
+    private var statusBarAtTop = false
     /// Container below the menu strip for the editor and status bar.
     var contentArea: NSView { content }
 
@@ -29,13 +36,22 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     private static let defaultFont = NSFont(name: "Menlo", size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
     /// Set once the user picks a font in Format > Font; until then the skin may supply the editor font.
     private var chosenFont: NSFont?
-    var editorFont: NSFont { chosenFont ?? SkinFont.editor ?? Self.defaultFont }
+    var editorFont: NSFont { chosenFont ?? SkinFont.editor ?? Self.themeFont ?? Self.defaultFont }
 
-    var statusBarVisible: Bool { showStatusBar && !wordWrap }
+    /// The editor font a plugin theme asks for (a name, a size, or both); a name that is not installed is ignored.
+    private static var themeFont: NSFont? {
+        let x = AppearanceManager.shared.extras
+        let size = CGFloat(x.editorFontSize ?? 13)
+        if let name = x.editorFont, let font = SkinFont.installed(name, size: size) { return font }
+        guard x.editorFontSize != nil else { return nil }
+        return NSFont(descriptor: defaultFont.fontDescriptor, size: size)
+    }
+
+    var statusBarVisible: Bool { showStatusBar && !wordWrap && PluginManager.shared.chrome.statusBar != .hidden }
     var currentEditor: EditorViewController? { editor }
 
     init(restoreFrame: Bool = true) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
+        let window = NotepadWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         super.init(window: window)
@@ -54,9 +70,13 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
         let root = ThemedView(background: { $0.page })
         root.translatesAutoresizingMaskIntoConstraints = true   // the window sizes its content view
+        root.wantsLayer = true
+        rootView = root
         window.contentView = root
         [titleBar, menuStrip, content, leftEdge].forEach(root.addSubview)
         contentLeading = content.leadingAnchor.constraint(equalTo: root.leadingAnchor)
+        menuStripHeight = menuStrip.heightAnchor.constraint(equalToConstant: 20)
+        menuStripHeight.isActive = true
         NSLayoutConstraint.activate([
             titleBar.topAnchor.constraint(equalTo: root.topAnchor),
             titleBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -64,7 +84,6 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
             menuStrip.topAnchor.constraint(equalTo: titleBar.bottomAnchor),
             menuStrip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             menuStrip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            menuStrip.heightAnchor.constraint(equalToConstant: 20),
             content.topAnchor.constraint(equalTo: menuStrip.bottomAnchor),
             contentLeading,
             leftEdge.topAnchor.constraint(equalTo: menuStrip.bottomAnchor),
@@ -76,10 +95,12 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
         content.addSubview(statusBar)
         statusBarHeight = statusBar.heightAnchor.constraint(equalToConstant: 0)
+        statusBarBottomPin = statusBar.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+        statusBarTopPin = statusBar.topAnchor.constraint(equalTo: content.topAnchor)
         NSLayoutConstraint.activate([
             statusBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            statusBar.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            statusBarBottomPin,
             statusBarHeight,
         ])
         statusBar.isHidden = true
@@ -93,9 +114,12 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         }
         applyThemeToWindow()
         applyWindowSettings()
+        applyChrome()
+        NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in self?.applyChrome() }
         NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { [weak self] _ in self?.applyWindowSettings() }
         NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.applyThemeToWindow()
+            self?.applyChrome()
             if self?.chosenFont == nil { self?.applyViewSettings() }   // a skin can supply the editor font
         }
     }
@@ -171,11 +195,14 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     private func showEditor() {
         let v = editor.view
         content.addSubview(v, positioned: .below, relativeTo: statusBar)
+        editorTopPlain = v.topAnchor.constraint(equalTo: content.topAnchor)
+        editorTopBelowStatus = v.topAnchor.constraint(equalTo: statusBar.bottomAnchor)
+        editorBottomAboveStatus = v.bottomAnchor.constraint(equalTo: statusBar.topAnchor)
+        editorBottomPlain = v.bottomAnchor.constraint(equalTo: content.bottomAnchor)
         NSLayoutConstraint.activate([
-            v.topAnchor.constraint(equalTo: content.topAnchor),
             v.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             v.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            v.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            editorTopPlain, editorBottomAboveStatus,
         ])
         editor.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
         refreshStatusBar()
@@ -258,6 +285,69 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
                          lineEnding: tab.format.lineEnding, encoding: tab.format.encoding)
     }
 
+    /// What plugins ask of the window frame (title bar, menu strip, status bar, borderless) and what the theme says about sizes.
+    /// Runs when plugins or the theme change; the default look is what every setting left at `.default` gives.
+    private func applyChrome() {
+        guard let window else { return }
+        let chrome = PluginManager.shared.chrome
+        let extras = AppearanceManager.shared.extras
+        let skinned = SkinStore.shared.isActive
+
+        let borderless = chrome.windowFrame == .borderless
+        let wanted: NSWindow.StyleMask = borderless ? [.borderless, .resizable, .miniaturizable, .closable]
+                                                    : [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        if window.styleMask != wanted {
+            window.styleMask = wanted
+            window.hasShadow = true
+            if !borderless {
+                window.titlebarAppearsTransparent = true
+                window.titlebarSeparatorStyle = .none
+            }
+        }
+        let titleMode: TitleBarMode = borderless ? .hidden : chrome.titleBar   // a borderless window has no frame to carry a title
+        let native = titleMode == .native
+        window.titleVisibility = native ? .visible : .hidden
+        [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].forEach { window.standardWindowButton($0)?.isHidden = !native }
+        titleBar.mode = titleMode
+        if native {
+            let real = window.frame.height - window.contentLayoutRect.height
+            titleBar.nativeHeight = (1...80).contains(real) ? real : 28
+            // The real title text takes its colour from the window's appearance: pick the one that reads on the theme's bar.
+            let bar = AppearanceManager.shared.theme.titleBar
+            let dark = bar.contrastRatio(with: RGB(hex: 0xFFFFFF)) > bar.contrastRatio(with: RGB(hex: 0x000000))
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        } else {
+            window.appearance = nil
+        }
+        window.isMovableByWindowBackground = titleMode == .hidden
+
+        let menuHidden = chrome.menuStrip == .hidden
+        menuStrip.isHidden = menuHidden
+        menuStripHeight.constant = menuHidden ? 0 : (skinned ? 20 : CGFloat(extras.menuHeight ?? 20))
+
+        setStatusBarEdge(top: chrome.statusBar == .top)
+
+        let width = CGFloat(extras.borderWidth ?? (borderless ? 1 : 0))
+        rootView.layer?.borderWidth = width
+        rootView.layer?.borderColor = AppearanceManager.shared.theme.border.nsColor.cgColor
+
+        applyViewSettings()
+        window.invalidateShadow()
+    }
+
+    private func setStatusBarEdge(top: Bool) {
+        guard top != statusBarAtTop else { return }
+        statusBarAtTop = top
+        statusBar.atTop = top
+        if top {
+            NSLayoutConstraint.deactivate([statusBarBottomPin, editorTopPlain, editorBottomAboveStatus])
+            NSLayoutConstraint.activate([statusBarTopPin, editorTopBelowStatus, editorBottomPlain])
+        } else {
+            NSLayoutConstraint.deactivate([statusBarTopPin, editorTopBelowStatus, editorBottomPlain])
+            NSLayoutConstraint.activate([statusBarBottomPin, editorTopPlain, editorBottomAboveStatus])
+        }
+    }
+
     private func applyThemeToWindow() {
         window?.backgroundColor = AppearanceManager.shared.theme.titleBar.nsColor
         // A skin with a left-edge tile gets a 12 pt edge to the left of the editor and status bar.
@@ -266,4 +356,10 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         contentLeading.constant = hasEdge ? SkinEdgeView.width : 0
         refreshNameLabels()
     }
+}
+
+/// A window that can take keyboard focus whatever its frame: a plugin can make it borderless, which AppKit does not allow by default.
+final class NotepadWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
 }

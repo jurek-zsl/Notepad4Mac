@@ -7,7 +7,7 @@ final class MenuStripView: ThemedView {
 
     /// Under a skin with the status bar hidden, the file name is shown at the right end of the strip.
     var documentLabel: String? { didSet { needsDisplay = true } }
-    private var menus = MenuModel.menus(skinNames: [], recentPaths: [], plugins: PluginManager.shared.menuContributions)
+    private var menus = MenuModel.appMenus()
     private var hoverIndex: Int?
     private var openIndex: Int?
     private var openedByHover = false
@@ -26,7 +26,7 @@ final class MenuStripView: ThemedView {
             guard let self else { return }
             self.closeMenu()
             self.hoverIndex = nil
-            self.menus = MenuModel.menus(skinNames: [], recentPaths: [], plugins: PluginManager.shared.menuContributions)
+            self.menus = MenuModel.appMenus()
             self.needsDisplay = true
         })
     }
@@ -125,6 +125,11 @@ final class MenuStripView: ThemedView {
                 DispatchQueue.main.async { ActionRouter.shared.selectSkin(name) }
             },
             previewSkin: { name in if let name { SkinStore.shared.preview(name: name) } else { SkinStore.shared.endPreview() } },
+            isThemeSelected: { PluginManager.shared.isThemeSelected($0) },
+            selectTheme: { [weak self] id in
+                self?.closeMenu()
+                DispatchQueue.main.async { PluginManager.shared.selectTheme(id) }
+            },
             openRecent: { [weak self] path in
                 self?.closeMenu()
                 DispatchQueue.main.async { ActionRouter.shared.openRecent(path: path) }
@@ -134,7 +139,7 @@ final class MenuStripView: ThemedView {
                 DispatchQueue.main.async { ActionRouter.shared.runPluginCommand(id) }
             })
         // Rebuilt on every open so View > Skins and File > Open Recent list what exists right now.
-        let entries = MenuModel.menus(skinNames: SkinStore.shared.installedNames, recentPaths: ActionRouter.recentPaths, plugins: PluginManager.shared.menuContributions)[i].entries
+        let entries = MenuModel.appMenus(listing: true)[i].entries
         let p = DropdownPanel(entries: entries, context: context)
         let cell = window.convertToScreen(convert(cellRect(i), to: nil))
         p.show(topLeft: NSPoint(x: cell.minX, y: cell.minY))

@@ -1,0 +1,14 @@
+{
+  "id": "dev.example.theme-midnight",
+  "name": "Midnight Theme",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Notepad4Mac",
+  "description": "A dark blue theme. A plugin with only a theme needs no JavaScript and no permissions.",
+  "contributes": {
+    "themes": [
+      { "id": "midnight", "label": "Midnight Blue", "file": "themes/midnight.json" },
+      { "id": "paper", "label": "Warm Paper", "file": "themes/paper.json" }
+    ]
+  }
+}

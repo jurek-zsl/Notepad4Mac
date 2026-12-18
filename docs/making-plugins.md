@@ -6,8 +6,8 @@ plugin is a folder with a `plugin.json` and, if it does anything beyond declarin
 runs that JavaScript on the JavaScriptCore engine that ships with macOS, so there is nothing to install and nothing
 extra in the app. No engine is started until a plugin that needs one is turned on.
 
-> **This page covers plugin API version 1 as it stands in this build.** Sections for themes, window chrome, side panels,
-> the editor (gutter, highlighting, tabs) are added as those features land.
+> **This page covers plugin API version 1 as it stands in this build.** Sections for side panels and the editor (gutter,
+> highlighting, tabs) are added as those features land.
 
 ## Your first plugin in two minutes
 
@@ -44,8 +44,8 @@ n4m.commands.register('hello.say', function () {
 Choose **Plugins > Reload All Plugins**, then **Plugins > Manage Plugins…**, tick *Hello*, and accept the dialog. The
 command is in the Plugins menu and on `⇧⌘H`. Saving `main.js` or `plugin.json` reloads a running plugin by itself.
 
-More complete examples are in [`Examples/Plugins/`](../Examples/Plugins): `hello-command` (the above plus a word count)
-and `word-goal` (a status bar item, a setting, a prompt).
+More complete examples are in [`Examples/Plugins/`](../Examples/Plugins): `hello-command` (the above plus a word count),
+`word-goal` (a status bar item, a setting, a prompt), `theme-midnight` (two themes, no code) and `chrome-zen` (window chrome).
 
 ## Where plugins live, and how people get them
 
@@ -111,6 +111,57 @@ one-line reason, and the same text is in *Plugins > Show Plugin Log*.
 **`when` clauses** combine names with `&&`, `!`, `==` and `!=`: `editorFocus`, `hasSelection`, `documentDirty`,
 `language == md`, `!hasSelection && editorFocus`. `language` is the file's extension in lowercase. An unknown name is false.
 
+## Themes
+
+A plugin with only a `themes` entry needs no JavaScript and no permission. Each theme is one JSON file in the plugin folder:
+
+```json
+"contributes": { "themes": [{ "id": "midnight", "label": "Midnight Blue", "file": "themes/midnight.json" }] }
+```
+
+```json
+{ "id": "midnight", "label": "Midnight Blue", "base": "dark",
+  "page": "#0f1626", "pageText": "#d6e2ff", "selection": "#2b4a8a", "caret": "#ffcc66",
+  "editorFont": "Menlo", "editorFontSize": 13, "lineHighlight": "#16203a", "gutter": "#0c1322",
+  "syntax": { "keyword": "#c792ea", "string": "#c3e88d", "comment": "#546a9a" },
+  "menuHeight": 24, "crisp": true }
+```
+
+- **Colours** are `#rrggbb` or `#rgb`. Any colour the app already has can be set by its name: `page`, `pageText`, `titleBar`,
+  `inactiveTab`, `activeTab`, `menuStrip`, `menuText`, `hover`, `border`, `scrollTrack`, `scrollThumb`, `scrollThumbHover`,
+  `arrow`, `captionGlyph`, `closeHover`, `closeHoverGlyph`, `selection`, `caret`, `statusBar`, `statusText`.
+  Extra colours for plugins that draw their own parts: `lineHighlight`, `gutter`, `gutterText`, `bracketMatch`, `accent`,
+  `activityBar`, `sideBar`, `panel`, `tabActive`, `tabInactive`, and `syntax` with `keyword`, `string`, `comment`, `number`,
+  `type`, `function`, `operator`, `tag`, `attribute`, `variable`, `constant`, `punctuation`.
+- **`base`** (`"light"` or `"dark"`) names the theme that fills in whatever you leave out. Without it, the theme the user
+  has picked in View > Appearance does.
+- **Fonts and sizes:** `editorFont`, `editorFontSize` (6 to 96), `uiFont` (a font that is not installed is ignored),
+  `menuHeight` (16 to 64), `titleBarHeight` (16 to 64), `borderWidth` (0 to 4), and `crisp` (hard edges, as in the default look).
+- **Text stays readable:** a text colour with less than 3:1 contrast against its background is replaced by the base
+  theme's, or by black or white. Unknown keys are ignored, so a theme written for a newer app still loads. A malformed
+  colour makes that theme unusable, with the reason in the log.
+- Themes appear under **View > Themes** (the submenu exists only when a plugin has one). A skin, if one is chosen,
+  overrides the theme's colours, as it does Light and Dark.
+
+## Window chrome
+
+`contributes.chrome` changes the frame of the window. It needs the `window` permission.
+
+```json
+"permissions": ["window"],
+"contributes": { "chrome": { "titleBar": "native", "menuStrip": "hidden", "statusBar": "top", "windowFrame": "default" } }
+```
+
+| Key | Values |
+|---|---|
+| `titleBar` | `default` (the drawn Notepad bar), `hidden`, `native` (the real macOS close/minimise/zoom buttons and title) |
+| `menuStrip` | `default`, `hidden` (the menu bar at the top of the screen still has every menu, so shortcuts keep working) |
+| `statusBar` | `default`, `hidden`, `bottom`, `top` |
+| `windowFrame` | `default`, `borderless` (no title bar or window buttons, a thin border instead; no full-screen mode) |
+
+A word that is not in the list is ignored. If several plugins set the same key, the one turned on last wins and the
+log says so.
+
 ## Permissions
 
 A plugin gets nothing it did not ask for, and the user sees the list before turning it on. Turning it on is a decision
@@ -119,8 +170,8 @@ more later, it is off until you accept again.**
 
 | Permission | What it allows |
 |---|---|
-| *(none)* | Commands, menus, shortcuts, status items, settings, reading and editing the current document, `n4m.storage`, toasts and dialogs |
-| `window` | Restyle or hide window chrome, hide built-in menu items |
+| *(none)* | Commands, menus, shortcuts, status items, settings, themes, reading and editing the current document, `n4m.storage`, toasts and dialogs |
+| `window` | Window chrome (title bar, menu strip, status bar, borderless), hide built-in menu items |
 | `files:read` | `n4m.files.read`, `list`, `stat`, `exists` |
 | `files:write` | `n4m.files.write`, `mkdir`, `rename`, `remove` (moves to the Trash) |
 | `process` | `n4m.process.run` |

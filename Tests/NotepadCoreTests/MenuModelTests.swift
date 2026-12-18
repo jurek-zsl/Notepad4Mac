@@ -7,13 +7,15 @@ private func flatten(_ entries: [MenuEntry]) -> [Flat] {
     entries.flatMap { entry -> [Flat] in
         switch entry {
         case let .item(title, action, shortcut, checkable): return [Flat(title: title, action: action, shortcut: shortcut, checkable: checkable)]
-        case .separator, .skin, .recent, .command: return []
+        case .separator, .skin, .recent, .command, .theme: return []
         case let .submenu(_, sub): return flatten(sub)
         }
     }
 }
 
 private let allItems = MenuModel.menus.flatMap { flatten($0.entries) }
+/// With a theme listed, View also has the Themes submenu, which holds the one action the plain menus lack.
+private let itemsWithThemes = MenuModel.menus(skinNames: [], themes: [(id: "p/t", title: "T")]).flatMap { flatten($0.entries) }
 
 @Suite struct MenuModelTests {
     @Test func topLevelMenusAreFileEditFormatViewPluginsHelp() {
@@ -22,8 +24,22 @@ private let allItems = MenuModel.menus.flatMap { flatten($0.entries) }
 
     @Test func everyActionAppearsExactlyOnce() {
         for action in AppAction.allCases {
-            #expect(allItems.filter { $0.action == action }.count == 1, "\(action)")
+            #expect(itemsWithThemes.filter { $0.action == action }.count == 1, "\(action)")
         }
+        #expect(allItems.filter { $0.action == .themeDefault }.isEmpty)
+    }
+
+    @Test func themesSubmenuAppearsOnlyWhenAPluginHasThemes() throws {
+        func themes(_ list: [(id: String, title: String)]) -> [MenuEntry]? {
+            let view = MenuModel.menus(skinNames: [], themes: list).first { $0.title == "View" }
+            for case let .submenu(title, entries) in view?.entries ?? [] where title == "Themes" { return entries }
+            return nil
+        }
+        #expect(themes([]) == nil)
+        let entries = try #require(themes([(id: "a/night", title: "Night"), (id: "a/day", title: "Day")]))
+        guard case .item(_, .themeDefault, _, true) = entries[0] else { Issue.record("first entry is the checkable Default"); return }
+        guard case let .theme(id, title) = entries[1], id == "a/night", title == "Night" else { Issue.record("second entry is the first theme"); return }
+        #expect(entries.count == 3)
     }
 
     @Test func noDuplicateShortcuts() {

@@ -77,6 +77,14 @@ final class PluginManager {
     private var reloadTimer: Timer?
 
     private(set) var menuContributions: [PluginMenuContribution] = []
+    private var startOrder: [String] = []         // the order plugins were turned on: for chrome, the last one wins
+    private struct ThemeEntry { var id: String; var title: String; var source: Data }
+    private var themes: [ThemeEntry] = []
+    /// What plugins ask of the window frame, merged (see `ChromeSettings.merging`). Only plugins with `window` count.
+    private(set) var chrome = ChromeSettings()
+    private static let themeKey = "pluginTheme"
+    /// The chosen theme (`<plugin>/<theme>`), kept even while its plugin is off so it returns with the plugin.
+    private var chosenTheme: String? = ProcessInfo.processInfo.environment["NOTEPAD_PLUGINTHEME"] ?? UserDefaults.standard.string(forKey: PluginManager.themeKey)
     private(set) var bindings: [(plugin: String, command: String, shortcut: Shortcut, when: WhenClause?)] = []
 
     private init() {
@@ -139,6 +147,7 @@ final class PluginManager {
         runtimes = [:]
         bridges = [:]
         started = []
+        startOrder = []
         dynamicCommands = []
         statusItems = []
     }
@@ -182,6 +191,7 @@ final class PluginManager {
     private func startPlugin(_ plugin: InstalledPlugin) {
         guard let manifest = plugin.manifest, isGranted(manifest) else { return }
         started.insert(manifest.id)
+        startOrder.append(manifest.id)
         stamps[manifest.id] = Self.stamp(of: plugin.folder)
         if manifest.main != nil, manifest.activate == .startup { startRuntime(manifest, folder: plugin.folder) }
     }
@@ -380,9 +390,63 @@ final class PluginManager {
             if !any, !hide.isEmpty { contributions.append(PluginMenuContribution(menu: "Plugins", entries: [], hide: hide)) }
         }
         menuContributions = contributions
+        loadThemesAndChrome(live: live)
         installKeyMonitor()
         NotificationCenter.default.post(name: .pluginsDidChange, object: nil)
         NotificationCenter.default.post(name: .pluginLogDidChange, object: nil)
+    }
+
+    // MARK: themes and chrome
+
+    /// Reads the theme files of the running plugins and merges their chrome; applies the chosen theme if it is still there.
+    private func loadThemesAndChrome(live: [InstalledPlugin]) {
+        var entries: [ThemeEntry] = []
+        for plugin in live {
+            guard let m = plugin.manifest else { continue }
+            for spec in m.contributes.themes {
+                let url = plugin.folder.appendingPathComponent(spec.file)
+                guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= PluginTheme.maxBytes,
+                      let data = try? Data(contentsOf: url) else { log("\(m.name): cannot read theme \(spec.file)"); continue }
+                do {
+                    _ = try PluginTheme.parse(data, fallback: .light)
+                    entries.append(ThemeEntry(id: "\(m.id)/\(spec.id)", title: spec.label, source: data))
+                } catch { log("\(m.name): theme \(spec.file) is not usable (\(error))") }
+            }
+        }
+        themes = entries
+        applyChosenTheme()
+
+        var merged = ChromeSettings()
+        for id in startOrder {
+            guard let plugin = live.first(where: { $0.id == id }), let m = plugin.manifest else { continue }
+            let wanted = m.contributes.chrome
+            guard wanted != ChromeSettings() else { continue }
+            guard m.permissions.contains(.window) else { log("\(m.name): changing the window needs the “window” permission"); continue }
+            for key in merged.conflicts(with: wanted) { log("\(m.name) and an earlier plugin both set chrome “\(key)”; \(m.name) wins") }
+            merged = merged.merging(wanted)
+        }
+        chrome = merged
+    }
+
+    var themeMenuEntries: [(id: String, title: String)] { themes.map { ($0.id, $0.title) } }
+
+    /// nil asks about "no plugin theme".
+    func isThemeSelected(_ id: String?) -> Bool {
+        let active = themes.first { $0.id == chosenTheme }?.id
+        return active == id
+    }
+
+    /// `nil` goes back to Light/Dark/System.
+    func selectTheme(_ id: String?) {
+        chosenTheme = id
+        if ProcessInfo.processInfo.environment["NOTEPAD_PLUGINTHEME"] == nil {
+            if let id { UserDefaults.standard.set(id, forKey: Self.themeKey) } else { UserDefaults.standard.removeObject(forKey: Self.themeKey) }
+        }
+        applyChosenTheme()
+    }
+
+    private func applyChosenTheme() {
+        AppearanceManager.shared.setPluginTheme(themes.first { $0.id == chosenTheme }?.source)
     }
 
     private static func shortcuts(in entries: [MenuEntry]) -> [Shortcut] {
@@ -551,5 +615,15 @@ extension Shortcut {
                                           "f1": [122], "f2": [120], "f3": [99], "f4": [118], "f5": [96], "f6": [97], "f7": [98], "f8": [100],
                                           "f9": [101], "f10": [109], "f11": [103], "f12": [111]]
         return codes[key]?.contains(event.keyCode) ?? false
+    }
+}
+
+
+extension MenuModel {
+    /// The menus as this app shows them: plugin contributions and themes applied. `listing` also fills in the installed skins and
+    /// recent files (done when a menu opens, so they are current).
+    static func appMenus(listing: Bool = false) -> [MenuSpec] {
+        menus(skinNames: listing ? SkinStore.shared.installedNames : [], recentPaths: listing ? ActionRouter.recentPaths : [],
+              themes: PluginManager.shared.themeMenuEntries, plugins: PluginManager.shared.menuContributions)
     }
 }

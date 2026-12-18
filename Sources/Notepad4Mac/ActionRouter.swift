@@ -34,6 +34,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .globalHotkey: (NSApp.delegate as? AppDelegate)?.setGlobalHotkey(!AppSettings.globalHotkey)
         case .clearRecent: NSDocumentController.shared.clearRecentDocuments(nil)
         case .skinDefault: SkinStore.shared.deselect()
+        case .themeDefault: PluginManager.shared.selectTheme(nil)
         case .skinShowArt: SkinStore.shared.showsArt.toggle()
         case .skinInstall: installSkin()
         case .pluginManager, .pluginInstall, .pluginOpenFolder, .pluginReload, .pluginLog: pluginActionHandler?(action)
@@ -120,6 +121,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .appearanceLight: return AppearanceManager.shared.preference == .light
         case .appearanceDark: return AppearanceManager.shared.preference == .dark
         case .skinDefault: return !SkinStore.shared.isActive
+        case .themeDefault: return PluginManager.shared.isThemeSelected(nil)
         case .skinShowArt: return SkinStore.shared.showsArt
         case .alwaysOnTop: return AppSettings.alwaysOnTop
         case .reopenLastFiles: return AppSettings.reopenLastFiles
@@ -133,7 +135,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         switch action {
         case .appearanceSystem, .appearanceLight, .appearanceDark: return !SkinStore.shared.isActive   // a skin sets all colours
         case .skinShowArt: return SkinStore.shared.hasBackdropArt   // greyed out with no skin, or a skin without art
-        case .newWindow, .exit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder,
+        case .newWindow, .exit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder, .themeDefault,
              .pluginManager, .pluginInstall, .pluginOpenFolder, .pluginReload, .pluginLog: return true
         case .clearRecent: return !NSDocumentController.shared.recentDocumentURLs.isEmpty
         case .statusBar: return c != nil && !(c?.wordWrap ?? false)
@@ -171,7 +173,16 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         selectSkin(token.name)
     }
 
+    @objc func themeMenuItemSelected(_ item: NSMenuItem) {
+        guard let token = item.representedObject as? ThemeMenuToken else { return }
+        PluginManager.shared.selectTheme(token.id)
+    }
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if let token = item.representedObject as? ThemeMenuToken {
+            item.state = PluginManager.shared.isThemeSelected(token.id) ? .on : .off
+            return true
+        }
         if let token = item.representedObject as? SkinMenuToken {
             item.state = SkinStore.shared.selectedName == token.name ? .on : .off
             return true
@@ -182,7 +193,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     }
 
     private func isCheckable(_ action: AppAction) -> Bool {
-        [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark, .skinDefault, .skinShowArt].contains(action)
+        [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark, .skinDefault, .skinShowArt, .themeDefault].contains(action)
     }
 
     func buildMainMenu() -> NSMenu {
@@ -197,7 +208,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         appItem.submenu = appMenu
         main.addItem(appItem)
 
-        for spec in MenuModel.menus(skinNames: [], recentPaths: [], plugins: PluginManager.shared.menuContributions) {
+        for spec in MenuModel.appMenus() {
             let item = NSMenuItem(title: spec.title, action: nil, keyEquivalent: "")
             item.submenu = makeMenu(title: spec.title, entries: spec.entries)
             main.addItem(item)
@@ -219,7 +230,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     /// The Skins submenu lists whatever is in the skins folder right now, Open Recent the files opened lately.
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu.title == Self.skinsMenuTitle || menu.title == Self.recentMenuTitle else { return }
-        let specs = MenuModel.menus(skinNames: SkinStore.shared.installedNames, recentPaths: Self.recentPaths, plugins: PluginManager.shared.menuContributions)
+        let specs = MenuModel.appMenus(listing: true)
         for spec in specs {
             for case let .submenu(title, entries) in spec.entries where title == menu.title {
                 menu.removeAllItems()
@@ -265,6 +276,11 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 item.target = self
                 item.representedObject = SkinMenuToken(name: name)
                 menu.addItem(item)
+            case let .theme(id, title):
+                let item = NSMenuItem(title: title, action: #selector(themeMenuItemSelected(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = ThemeMenuToken(id: id)
+                menu.addItem(item)
             case let .command(id, title, shortcut):
                 let item = NSMenuItem(title: title, action: #selector(pluginCommandSelected(_:)), keyEquivalent: "")
                 item.target = self
@@ -289,6 +305,12 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
             }
         }
     }
+}
+
+/// Carries a plugin theme's id (`<plugin>/<theme>`) on a menu item.
+final class ThemeMenuToken: NSObject {
+    let id: String
+    init(id: String) { self.id = id }
 }
 
 /// Carries a plugin command's id on a menu item.

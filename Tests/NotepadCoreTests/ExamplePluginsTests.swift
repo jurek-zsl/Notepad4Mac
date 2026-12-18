@@ -34,12 +34,18 @@ final class ExamplePluginsTests: XCTestCase {
 
     func testEveryExamplePluginManifestIsValid() throws {
         let all = try folders()
-        XCTAssertGreaterThanOrEqual(all.count, 2)
+        XCTAssertGreaterThanOrEqual(all.count, 4)
         for folder in all {
             let package = try PluginPackage(folder: folder)
             let manifest = package.manifest
             XCTAssertEqual(manifest.id, folder.lastPathComponent == "hello-command" ? "dev.example.hello-command" : manifest.id)
             XCTAssertFalse(manifest.name.isEmpty, folder.lastPathComponent)
+            for spec in manifest.contributes.themes {
+                let data = try XCTUnwrap(package.files[spec.file], "\(folder.lastPathComponent): \(spec.file) is missing")
+                XCTAssertNoThrow(try PluginTheme.parse(data, fallback: .light), spec.file)
+            }
+            XCTAssertEqual(manifest.contributes.themes.count, (manifest.contributes.raw["themes"]?.array ?? []).count, "a theme entry was skipped as invalid in \(folder.lastPathComponent)")
+            if manifest.contributes.chrome != ChromeSettings() { XCTAssertTrue(manifest.permissions.contains(.window), "chrome needs the window permission") }
         }
     }
 

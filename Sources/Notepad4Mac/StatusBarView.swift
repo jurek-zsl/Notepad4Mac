@@ -7,6 +7,8 @@ final class StatusBarView: ThemedView {
     private var fields: [(text: String, width: CGFloat)] = []
     /// The file name, shown at the left. Only set under a skin, where the title bar carries no text.
     var documentName = "" { didSet { needsDisplay = true } }
+    /// The bar sits at the top of the window (a plugin asked for it), so its divider is on the bottom edge.
+    var atTop = false { didSet { needsDisplay = true } }
     /// A short message from a plugin (`n4m.ui.toast`), shown at the left for a few seconds.
     private var flashText = ""
     private var flashTimer: Timer?
@@ -52,7 +54,7 @@ final class StatusBarView: ThemedView {
         if let tile = SkinStore.shared.art?.statusTile { Crisp.tile(tile, in: bounds, axis: .horizontal) }   // optional skin backdrop
         let t = theme
         t.border.nsColor.setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
+        NSRect(x: 0, y: atTop ? bounds.height - 1 : 0, width: bounds.width, height: 1).fill()
         let attrs: [NSAttributedString.Key: Any] = [.font: SkinFont.interface(), .foregroundColor: t.statusText.nsColor]
         var right = bounds.width
         for field in fields.reversed() {

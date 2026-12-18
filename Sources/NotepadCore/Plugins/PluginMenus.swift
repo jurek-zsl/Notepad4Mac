@@ -14,8 +14,8 @@ public struct PluginMenuContribution: Sendable {
 
 extension MenuModel {
     /// The menus with every plugin's contributions applied. With none, the result is the plain menus.
-    public static func menus(skinNames: [String], recentPaths: [String], plugins: [PluginMenuContribution]) -> [MenuSpec] {
-        var menus = menus(skinNames: skinNames, recentPaths: recentPaths)
+    public static func menus(skinNames: [String], recentPaths: [String], themes: [(id: String, title: String)] = [], plugins: [PluginMenuContribution]) -> [MenuSpec] {
+        var menus = menus(skinNames: skinNames, recentPaths: recentPaths, themes: themes)
         guard !plugins.isEmpty else { return menus }
 
         // Plugin management stays reachable whatever a plugin asks to hide.

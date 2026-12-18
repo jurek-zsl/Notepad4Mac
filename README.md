@@ -172,6 +172,7 @@ What the API covers today:
 | Commands and keys | Commands, menu items in any menu (new menus too), shortcuts with `when` conditions |
 | Editor | Read and change the text and the selection, with undo, in UTF-16 offsets |
 | Interface | Status bar items, toasts, prompts, confirms, a fuzzy quick-pick list |
+| Looks | Colour themes with fonts and syntax colours, and window chrome: native or hidden title bar, no menu strip, status bar on top, borderless |
 | Settings | A settings form drawn from `plugin.json`, per-plugin storage |
 | System (permission needed) | Files, programs, `https` to named hosts, the clipboard |
 

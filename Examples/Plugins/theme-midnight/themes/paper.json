@@ -1,0 +1,21 @@
+{
+  "id": "paper",
+  "label": "Warm Paper",
+  "base": "light",
+  "page": "#faf4e6",
+  "pageText": "#3b3224",
+  "titleBar": "#efe5cd",
+  "inactiveTab": "#efe5cd",
+  "activeTab": "#faf4e6",
+  "menuStrip": "#efe5cd",
+  "menuText": "#3b3224",
+  "hover": "#e2d5b4",
+  "border": "#d6c8a4",
+  "statusBar": "#efe5cd",
+  "statusText": "#5a4c36",
+  "selection": "#c9b27a",
+  "editorFont": "Georgia",
+  "editorFontSize": 15,
+  "lineHighlight": "#f3ebd3",
+  "accent": "#b5651d"
+}
