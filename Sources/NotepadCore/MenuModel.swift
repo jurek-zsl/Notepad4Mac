@@ -6,6 +6,7 @@ public enum AppAction: String, CaseIterable, Sendable {
     case alwaysOnTop, windowOpacity, reopenLastFiles, globalHotkey
     case appearanceSystem, appearanceLight, appearanceDark
     case skinDefault, skinShowArt, skinInstall, skinOpenFolder
+    case pluginManager, pluginInstall, pluginOpenFolder, pluginReload, pluginLog
     case about
 }
 
@@ -34,6 +35,8 @@ public enum MenuEntry: Sendable {
     case skin(name: String, title: String)
     /// A recently opened file: `path` is what to open, `title` what the menu shows.
     case recent(path: String, title: String)
+    /// A command added by a plugin: `id` is what runs, `title` what the menu shows.
+    case command(id: String, title: String, shortcut: Shortcut?)
 }
 
 public struct MenuSpec: Sendable {
@@ -116,6 +119,14 @@ public enum MenuModel {
                 + skinNames.map { MenuEntry.skin(name: $0, title: SkinFormat.displayName(ofFileName: $0, among: skinNames)) }
                 + [.separator, item("Show Skin Art", .skinShowArt, checkable: true),
                    .separator, item("Install Skin…", .skinInstall), item("Open Skins Folder", .skinOpenFolder)]),
+        ]),
+        MenuSpec(title: "Plugins", entries: [
+            item("Manage Plugins…", .pluginManager),
+            item("Install Plugin…", .pluginInstall),
+            item("Open Plugins Folder", .pluginOpenFolder),
+            .separator,
+            item("Reload All Plugins", .pluginReload),
+            item("Show Plugin Log", .pluginLog),
         ]),
         MenuSpec(title: "Help", entries: [
             item("About Notepad4Mac", .about),

@@ -7,7 +7,7 @@ private func flatten(_ entries: [MenuEntry]) -> [Flat] {
     entries.flatMap { entry -> [Flat] in
         switch entry {
         case let .item(title, action, shortcut, checkable): return [Flat(title: title, action: action, shortcut: shortcut, checkable: checkable)]
-        case .separator, .skin, .recent: return []
+        case .separator, .skin, .recent, .command: return []
         case let .submenu(_, sub): return flatten(sub)
         }
     }
@@ -16,8 +16,8 @@ private func flatten(_ entries: [MenuEntry]) -> [Flat] {
 private let allItems = MenuModel.menus.flatMap { flatten($0.entries) }
 
 @Suite struct MenuModelTests {
-    @Test func topLevelMenusAreFileEditFormatViewHelp() {
-        #expect(MenuModel.menus.map(\.title) == ["File", "Edit", "Format", "View", "Help"])
+    @Test func topLevelMenusAreFileEditFormatViewPluginsHelp() {
+        #expect(MenuModel.menus.map(\.title) == ["File", "Edit", "Format", "View", "Plugins", "Help"])
     }
 
     @Test func everyActionAppearsExactlyOnce() {

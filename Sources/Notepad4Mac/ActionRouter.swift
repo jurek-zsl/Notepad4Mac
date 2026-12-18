@@ -10,6 +10,13 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     /// The window that last became main; menu actions apply to it (the font panel can be key instead).
     weak var activeController: NotepadWindowController?
 
+    /// Set by the plugin manager: runs the plugin command with this id.
+    var pluginCommandHandler: ((String) -> Void)?
+    /// Set by the plugin manager: handles the Plugins menu items.
+    var pluginActionHandler: ((AppAction) -> Void)?
+
+    func runPluginCommand(_ id: String) { pluginCommandHandler?(id) }
+
     func perform(_ action: AppAction, in controller: NotepadWindowController?) {
         let c = controller ?? activeController
         switch action {
@@ -29,6 +36,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .skinDefault: SkinStore.shared.deselect()
         case .skinShowArt: SkinStore.shared.showsArt.toggle()
         case .skinInstall: installSkin()
+        case .pluginManager, .pluginInstall, .pluginOpenFolder, .pluginReload, .pluginLog: pluginActionHandler?(action)
         case .skinOpenFolder:
             try? FileManager.default.createDirectory(at: SkinStore.folderURL, withIntermediateDirectories: true)
             NSWorkspace.shared.open(SkinStore.folderURL)
@@ -125,7 +133,8 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         switch action {
         case .appearanceSystem, .appearanceLight, .appearanceDark: return !SkinStore.shared.isActive   // a skin sets all colours
         case .skinShowArt: return SkinStore.shared.hasBackdropArt   // greyed out with no skin, or a skin without art
-        case .newWindow, .exit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder: return true
+        case .newWindow, .exit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder,
+             .pluginManager, .pluginInstall, .pluginOpenFolder, .pluginReload, .pluginLog: return true
         case .clearRecent: return !NSDocumentController.shared.recentDocumentURLs.isEmpty
         case .statusBar: return c != nil && !(c?.wordWrap ?? false)
         default: return c != nil
@@ -151,6 +160,11 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     }
 
     static var recentPaths: [String] { NSDocumentController.shared.recentDocumentURLs.map(\.path) }
+
+    @objc func pluginCommandSelected(_ item: NSMenuItem) {
+        guard let token = item.representedObject as? PluginCommandToken else { return }
+        runPluginCommand(token.id)
+    }
 
     @objc func skinMenuItemSelected(_ item: NSMenuItem) {
         guard let token = item.representedObject as? SkinMenuToken else { return }
@@ -225,6 +239,22 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         DispatchQueue.main.async { SkinStore.shared.endPreview() }   // a click on a skin selects it first, which makes this a no-op
     }
 
+    /// Gives a menu item its key equivalent: letters, digits and symbols as typed, F-keys and named keys as AppKit's function characters.
+    private func apply(_ s: Shortcut, to item: NSMenuItem) {
+        let named: [String: Int] = ["f1": NSF1FunctionKey, "f2": NSF2FunctionKey, "f3": NSF3FunctionKey, "f4": NSF4FunctionKey, "f5": NSF5FunctionKey,
+                                    "f6": NSF6FunctionKey, "f7": NSF7FunctionKey, "f8": NSF8FunctionKey, "f9": NSF9FunctionKey, "f10": NSF10FunctionKey,
+                                    "f11": NSF11FunctionKey, "f12": NSF12FunctionKey, "up": NSUpArrowFunctionKey, "down": NSDownArrowFunctionKey,
+                                    "left": NSLeftArrowFunctionKey, "right": NSRightArrowFunctionKey, "delete": NSDeleteFunctionKey]
+        let plain: [String: String] = ["enter": "\r", "tab": "\t", "escape": "\u{1B}", "space": " ", "backspace": "\u{8}"]
+        if let code = named[s.key], let scalar = UnicodeScalar(code) { item.keyEquivalent = String(scalar) } else { item.keyEquivalent = plain[s.key] ?? s.key }
+        var mask: NSEvent.ModifierFlags = []
+        if s.command { mask.insert(.command) }
+        if s.option { mask.insert(.option) }
+        if s.shift { mask.insert(.shift) }
+        if s.control { mask.insert(.control) }
+        item.keyEquivalentModifierMask = mask
+    }
+
     private func populate(_ menu: NSMenu, _ entries: [MenuEntry]) {
         for entry in entries {
             switch entry {
@@ -234,6 +264,12 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 let item = NSMenuItem(title: title, action: #selector(skinMenuItemSelected(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = SkinMenuToken(name: name)
+                menu.addItem(item)
+            case let .command(id, title, shortcut):
+                let item = NSMenuItem(title: title, action: #selector(pluginCommandSelected(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = PluginCommandToken(id: id)
+                if let s = shortcut { apply(s, to: item) }
                 menu.addItem(item)
             case let .recent(path, title):
                 let item = NSMenuItem(title: title, action: #selector(recentMenuItemSelected(_:)), keyEquivalent: "")
@@ -248,19 +284,17 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 let item = NSMenuItem(title: itemTitle, action: #selector(menuItemSelected(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = action.rawValue
-                if let s = shortcut {
-                    item.keyEquivalent = s.key == "f5" ? String(UnicodeScalar(NSF5FunctionKey)!) : s.key
-                    var mask: NSEvent.ModifierFlags = []
-                    if s.command { mask.insert(.command) }
-                    if s.option { mask.insert(.option) }
-                    if s.shift { mask.insert(.shift) }
-                    if s.control { mask.insert(.control) }
-                    item.keyEquivalentModifierMask = mask
-                }
+                if let s = shortcut { apply(s, to: item) }
                 menu.addItem(item)
             }
         }
     }
+}
+
+/// Carries a plugin command's id on a menu item.
+final class PluginCommandToken: NSObject {
+    let id: String
+    init(id: String) { self.id = id }
 }
 
 /// Carries a recent file's path on a menu item.

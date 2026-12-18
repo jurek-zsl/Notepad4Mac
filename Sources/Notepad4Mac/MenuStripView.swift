@@ -120,6 +120,10 @@ final class MenuStripView: ThemedView {
             openRecent: { [weak self] path in
                 self?.closeMenu()
                 DispatchQueue.main.async { ActionRouter.shared.openRecent(path: path) }
+            },
+            runCommand: { [weak self] id in
+                self?.closeMenu()
+                DispatchQueue.main.async { ActionRouter.shared.runPluginCommand(id) }
             })
         // Rebuilt on every open so View > Skins and File > Open Recent list what exists right now.
         let entries = MenuModel.menus(skinNames: SkinStore.shared.installedNames, recentPaths: ActionRouter.recentPaths)[i].entries
