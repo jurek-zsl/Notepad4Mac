@@ -162,6 +162,38 @@ A plugin with only a `themes` entry needs no JavaScript and no permission. Each 
 A word that is not in the list is ignored. If several plugins set the same key, the one turned on last wins and the
 log says so.
 
+## The editor
+
+Offsets are UTF-16 units (the same as JavaScript string indexes: an emoji is 2) and lines count from 1. A line break is `\n`,
+`\r\n` or `\r`, one break each.
+
+```js
+n4m.editor.lineNumbers(true);                              // a gutter with line numbers
+n4m.editor.setOption('highlightCurrentLine', true);        // also: matchBrackets, autoIndent, autoCloseBrackets
+n4m.editor.decorate('errors', [[10, 14], { start: 30, end: 36 }],
+                    { background: '#5a1d1d', foreground: '#ffffff', underline: '#f14c4c', strikethrough: false });
+n4m.editor.gutter.set('errors', { 3: { text: '●', color: '#f14c4c' }, 12: { text: '!' } });   // text: up to 4 characters
+n4m.editor.clearDecorations('errors');
+```
+
+Decorations are drawn over the text without changing it, only for the part on screen plus a margin, and they move with the
+text while the user types. Send a new list whenever you re-check the text. Colours are `#rrggbb` or `#rgb`. At most 20,000 ranges
+per `decorate` call. Two plugins asking for different values of an option: the plugin turned on last wins. A plugin's
+decorations, marks and options go away when it is turned off.
+
+`autoIndent` keeps the indent of the line you press Return on (one level deeper after `{`, `(` or `[`, and between a pair it opens
+a block). `autoCloseBrackets` adds the closing `) ] } " ' \`` when you type the opening one, types over a closer that is
+already there, and removes a pair on Backspace between them.
+
+Events (all through `n4m.documents.on(name, fn)`):
+
+| Event | Payload |
+| --- | --- |
+| `change` | `{ id, start, removed, inserted, version }`: one span that covers every edit since the last event, at most every 50 ms. `start` and `removed` are in the old text, `inserted` in the new. |
+| `open`, `close`, `save`, `activate` | `{ id, path, title, language }` |
+
+At start-up call `n4m.documents.current()` for what is already open; events only report what happens after your plugin runs.
+
 ## Panels
 
 A panel is a piece of the window that your plugin draws: a sidebar, a strip under the editor, an icon in the activity bar.
@@ -255,6 +287,12 @@ n4m.editor.selection()                    // { start, end }
 n4m.editor.setSelection(start, end)
 n4m.editor.insert(text)                   // at the cursor, replacing the selection; one undo step
 n4m.editor.replace(start, end, text)      // one undo step
+n4m.editor.decorate(id, ranges, style)    // see "The editor" below
+n4m.editor.clearDecorations(id?)
+n4m.editor.lineNumbers(on)
+n4m.editor.setOption(name, on)
+n4m.editor.gutter.set(id, marks) / clear(id?)
+n4m.documents.on('change' | 'open' | 'close' | 'save' | 'activate', fn)
 
 // interface
 n4m.ui.toast(text)                        // a short message in the status bar

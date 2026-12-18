@@ -76,6 +76,7 @@ final class DocumentIO {
         controller.discardRecovery()
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
         controller.refreshTitle()
+        controller.emitDocumentEvent("save")
         return true
     }
 

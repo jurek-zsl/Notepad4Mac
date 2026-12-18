@@ -35,10 +35,86 @@ final class ArtTextView: NSTextView {
     /// Corners first so they win, then the centre watermark; a picture that would overlap one already placed is left out.
     private static let drawOrder: [ArtCorner] = [.topLeft, .topRight, .bottomLeft, .bottomRight, .center]
 
+    /// Plugin-controlled editing aids (`n4m.editor.setOption`).
+    var highlightsCurrentLine = false { didSet { if oldValue != highlightsCurrentLine { needsDisplay = true } } }
+    var autoIndent = false
+    var autoCloseBrackets = false
+
     override func draw(_ dirtyRect: NSRect) { SkinFont.render { super.draw(dirtyRect) } }
+
+    // MARK: current line
+
+    private func currentLineRect() -> NSRect? {
+        guard highlightsCurrentLine, selectedRange().length == 0, let lm = layoutManager, let container = textContainer else { return nil }
+        let ns = string as NSString
+        let caret = selectedRange().location
+        if caret >= ns.length {
+            // At the very end: the last line, which is empty when the text ends with a line break (or is empty).
+            let extra = lm.extraLineFragmentRect
+            if extra.height > 0 { return NSRect(x: 0, y: extra.minY + textContainerOrigin.y, width: bounds.width, height: extra.height) }
+            guard lm.numberOfGlyphs > 0 else { return nil }
+        }
+        let paragraph = ns.paragraphRange(for: NSRange(location: min(caret, max(0, ns.length - 1)), length: 0))
+        let glyphs = lm.glyphRange(forCharacterRange: paragraph, actualCharacterRange: nil)
+        guard glyphs.length > 0 else { return nil }
+        let r = lm.boundingRect(forGlyphRange: glyphs, in: container)
+        return NSRect(x: 0, y: r.minY + textContainerOrigin.y, width: bounds.width, height: r.height)
+    }
+
+    // MARK: auto indent and auto close
+
+    private func character(at index: Int) -> Character? {
+        let ns = string as NSString
+        guard index >= 0, index < ns.length else { return nil }
+        return ns.substring(with: ns.rangeOfComposedCharacterSequence(at: index)).first
+    }
+
+    private func characterBefore(_ index: Int) -> Character? {
+        let ns = string as NSString
+        guard index > 0, index <= ns.length else { return nil }
+        return ns.substring(with: ns.rangeOfComposedCharacterSequence(at: index - 1)).first
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        let sel = selectedRange()
+        guard autoIndent, sel.length == 0, !hasMarkedText() else { super.insertNewline(sender); return }
+        let ns = string as NSString
+        let lineStart = ns.lineRange(for: NSRange(location: sel.location, length: 0)).location
+        let prefix = ns.substring(with: NSRange(location: lineStart, length: sel.location - lineStart))
+        let r = AutoEdit.newline(linePrefix: prefix, before: characterBefore(sel.location), after: character(at: sel.location), unit: AutoEdit.indentUnit(forLine: prefix))
+        insertText(r.text, replacementRange: sel)
+        if r.caretFromEnd > 0 { setSelectedRange(NSRange(location: selectedRange().location - r.caretFromEnd, length: 0)) }
+    }
+
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let sel = selectedRange()
+        guard autoCloseBrackets, sel.length == 0, !hasMarkedText(), let typed = (string as? String)?.first, (string as? String)?.count == 1 else {
+            super.insertText(string, replacementRange: replacementRange); return
+        }
+        switch AutoEdit.typed(typed, before: characterBefore(sel.location), after: character(at: sel.location)) {
+        case let .insertPair(pair):
+            super.insertText(pair, replacementRange: replacementRange)
+            setSelectedRange(NSRange(location: selectedRange().location - 1, length: 0))
+        case .skipOver: setSelectedRange(NSRange(location: sel.location + 1, length: 0))
+        case .nothing: super.insertText(string, replacementRange: replacementRange)
+        }
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        let sel = selectedRange()
+        if autoCloseBrackets, sel.length == 0, !hasMarkedText(), AutoEdit.deletesPair(before: characterBefore(sel.location), after: character(at: sel.location)) {
+            insertText("", replacementRange: NSRange(location: sel.location - 1, length: 2))
+            return
+        }
+        super.deleteBackward(sender)
+    }
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
+        if let line = currentLineRect(), line.intersects(rect) {
+            let x = AppearanceManager.shared.extras, t = AppearanceManager.shared.theme
+            Crisp.fill(line, (x.lineHighlight ?? t.page.mixed(with: t.pageText, 0.07)).nsColor)
+        }
         guard let art = SkinStore.shared.art, SkinStore.shared.showsArt, art.hasBackdrop else { return }
         let v = visibleRect
         let strength = Self.strengthOverride ?? art.strength

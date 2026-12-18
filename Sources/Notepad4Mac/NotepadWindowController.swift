@@ -133,6 +133,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     private func makeEditor() -> EditorViewController {
         let editor = EditorViewController(tabID: tabs.selectedID)
         editor.onSelectionChange = { [weak self] in self?.refreshStatusBar() }
+        editor.onEdit = { [weak self] start, removed, inserted in self?.noteEdit(start: start, removed: removed, inserted: inserted) }
         editor.onTextChange = { [weak self] in
             guard let self else { return }
             self.tabs.update(self.doc.id) { $0.isDirty = true }
@@ -141,6 +142,34 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         }
         (editor.textView as? ArtTextView)?.onFileDrop = { [weak self] urls in self?.documentIO.open(urls: urls) }
         return editor
+    }
+
+    // MARK: document events for plugins
+
+    private var changeBatch = ChangeBatch()
+    private var changeTimer: Timer?
+    private var documentVersion = 0
+
+    /// Folds edits into one `documents.change` at most every 50 ms, so typing does not wake plugins once per key.
+    private func noteEdit(start: Int, removed: Int, inserted: Int) {
+        guard PluginManager.shared.hasRunningPlugins else { return }
+        changeBatch.add(start: start, removed: removed, inserted: inserted)
+        documentVersion += 1
+        guard changeTimer == nil else { return }
+        changeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: false) { [weak self] _ in self?.flushChanges() }
+    }
+
+    private func flushChanges() {
+        changeTimer = nil
+        guard let s = changeBatch.take(version: documentVersion) else { return }
+        PluginManager.shared.emitToAll("documents.change", ["id": doc.id.uuidString, "start": s.start, "removed": s.removed, "inserted": s.inserted, "version": s.version])
+    }
+
+    /// `documents.open`, `.close`, `.save` and `.activate`: the document's id, path, title and language.
+    func emitDocumentEvent(_ name: String) {
+        guard PluginManager.shared.hasRunningPlugins else { return }
+        PluginManager.shared.emitToAll("documents.\(name)", ["id": doc.id.uuidString, "path": doc.url?.path ?? NSNull(), "title": doc.title,
+                                                              "language": doc.url?.pathExtension.lowercased() ?? ""])
     }
 
     // MARK: crash recovery
@@ -224,6 +253,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         tabs.update(doc.id) { $0.url = url; $0.format = decoded.format; $0.isDirty = false }
         refreshTitle()
         refreshStatusBar()
+        emitDocumentEvent("open")
     }
 
     /// File > Print…: the whole text, wrapped to the page, in the editor's font at 100% zoom.
@@ -253,8 +283,15 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     func confirmClose() -> Bool { documentIO.confirmClose() }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmClose() }
-    func windowWillClose(_ notification: Notification) { discardRecovery() }
-    func windowDidBecomeMain(_ notification: Notification) { ActionRouter.shared.activeController = self }
+    func windowWillClose(_ notification: Notification) {
+        changeTimer?.invalidate(); changeTimer = nil
+        emitDocumentEvent("close")
+        discardRecovery()
+    }
+    func windowDidBecomeMain(_ notification: Notification) {
+        ActionRouter.shared.activeController = self
+        emitDocumentEvent("activate")
+    }
 
     @objc func changeFont(_ sender: NSFontManager?) {
         guard let manager = sender else { return }

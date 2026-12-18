@@ -125,6 +125,38 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
             try onMain { try Self.replace(NSRange(location: start, length: end - start), with: text) }
             return nil
 
+        case "editor.decorate":
+            let spec: DecorationSpec
+            do { spec = try DecorationSpec.parse(id: args.json(0), ranges: args.json(1), style: args.json(2)) } catch { throw BridgeError("n4m.editor.decorate: \(Self.describe(error))") }
+            onMain { ActionRouter.shared.activeController?.editor.decorations.setLayer("\(id)/\(spec.id)", ranges: spec.ranges, attributes: DecorationController.attributes(for: spec.style)) }
+            return nil
+        case "editor.clearDecorations":
+            let layer = args.first as? String
+            onMain {
+                guard let decorations = ActionRouter.shared.activeController?.editor.decorations else { return }
+                if let layer { decorations.removeLayer("\(id)/\(layer)") } else { decorations.removeLayers(withPrefix: id + "/") }
+            }
+            return nil
+        case "editor.setOption", "editor.lineNumbers":
+            let name = method == "lineNumbers" ? EditorOption.lineNumbers.rawValue : try args.string(0, "option")
+            guard let option = EditorOption(rawValue: name) else { throw BridgeError("Unknown editor option “\(name)” (use \(EditorOption.allCases.map(\.rawValue).joined(separator: ", ")))") }
+            let value = (method == "lineNumbers" ? args.first : (args.count > 1 ? args[1] : nil)) as? Bool ?? true
+            DispatchQueue.main.async { PluginManager.shared.setEditorOption(plugin: id, option: option, value: value) }
+            return nil
+        case "editor.gutter.set":
+            let layer = try args.string(0, "id")
+            let marks: [Int: GutterMark]
+            do { marks = try GutterMark.parseAll(args.json(1) ?? .null) } catch { throw BridgeError("n4m.editor.gutter.set: \(Self.describe(error))") }
+            onMain { ActionRouter.shared.activeController?.editor.gutter.setMarks("\(id)/\(layer)", marks) }
+            return nil
+        case "editor.gutter.clear":
+            let layer = args.first as? String
+            onMain {
+                guard let gutter = ActionRouter.shared.activeController?.editor.gutter else { return }
+                if let layer { gutter.setMarks("\(id)/\(layer)", [:]) } else { gutter.removeMarks(withPrefix: id + "/") }
+            }
+            return nil
+
         case "clipboard.read": return onMain { NSPasteboard.general.string(forType: .string) ?? "" }
         case "clipboard.write":
             let text = try args.string(0, "text")
@@ -160,7 +192,12 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
         case let .unknownType(type)?: return "there is no view of type “\(type)”"
         case .tooDeep?: return "the view is nested more than \(ViewNode.maxDepth) levels deep"
         case .tooMany?: return "the view has more than \(ViewNode.maxNodes) parts"
-        case nil: return error.localizedDescription
+        case nil:
+            switch error as? EditorError {
+            case let .invalid(field)?: return "“\(field)” is not valid"
+            case .tooMany?: return "too many items"
+            case nil: return error.localizedDescription
+            }
         }
     }
 
@@ -392,6 +429,9 @@ private final class RedirectGuard: NSObject, URLSessionTaskDelegate {
 }
 
 extension Array where Element == Any {
+    /// Argument `i` as JSON, or nil when it was not passed.
+    func json(_ i: Int) -> JSONValue? { i < count ? JSONValue(any: self[i]) : nil }
+
     func string(_ i: Int, _ what: String) throws -> String {
         guard i < count, let s = self[i] as? String else { throw BridgeError("Expected \(what) (a string)") }
         return s

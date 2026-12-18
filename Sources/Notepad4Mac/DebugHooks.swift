@@ -10,6 +10,7 @@ import NotepadCore
 ///   NOTEPAD_MENUSNAP=<menu>:<png>         snapshot a dropdown; NOTEPAD_MENUSUB=1 steps into View > Skins
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
 ///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
+///   NOTEPAD_TYPEKEYS=text                 like NOTEPAD_TYPE but one key at a time (a line break is Return, \u{8} is Backspace)
 ///   NOTEPAD_OPEN=/file.txt                open a file the way File > Open does (so .LOG stamping and recents apply)
 ///   NOTEPAD_NOSESSION=1                   do not read or write the saved list of files to reopen at the next start
 ///   NOTEPAD_SNAPSHOTDELAY=<seconds>       wait this long before the snapshot (to change a skin file while the app runs)
@@ -54,6 +55,18 @@ enum DebugHooks {
         if let typed = env["NOTEPAD_TYPE"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 controller.currentEditor?.textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
+        }
+        if let keys = env["NOTEPAD_TYPEKEYS"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                guard let tv = controller.currentEditor?.textView else { return }
+                for ch in keys {
+                    switch ch {
+                    case "\n": tv.insertNewline(nil)
+                    case "\u{8}": tv.deleteBackward(nil)
+                    default: tv.insertText(String(ch), replacementRange: NSRange(location: NSNotFound, length: 0))
+                    }
+                }
             }
         }
         if let path = env["NOTEPAD_PRINTPDF"] {

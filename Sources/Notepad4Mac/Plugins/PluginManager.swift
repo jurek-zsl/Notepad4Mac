@@ -2,6 +2,8 @@ import AppKit
 import NotepadCore
 
 extension Notification.Name {
+    /// Editor options, decorations or gutter marks a plugin set changed. `userInfo["plugin"]` names a plugin whose editor state must be dropped.
+    static let pluginEditorStateDidChange = Notification.Name("Notepad4Mac.pluginEditorStateDidChange")
     static let pluginPanelsDidChange = Notification.Name("Notepad4Mac.pluginPanelsDidChange")
     /// Plugins were enabled, disabled, reloaded or switched off: menus, status items and key bindings must be rebuilt.
     static let pluginsDidChange = Notification.Name("Notepad4Mac.pluginsDidChange")
@@ -265,6 +267,8 @@ final class PluginManager {
         bridges[id] = nil
         started.remove(id)
         startOrder.removeAll { $0 == id }
+        optionValues[id] = nil
+        NotificationCenter.default.post(name: .pluginEditorStateDidChange, object: nil, userInfo: ["plugin": id])
         dynamicCommands.removeAll { $0.plugin == id }
         statusItems.removeAll { $0.plugin == id }
         removePanels(of: id)
@@ -400,6 +404,25 @@ final class PluginManager {
         NotificationCenter.default.post(name: .pluginsDidChange, object: nil)
         NotificationCenter.default.post(name: .pluginLogDidChange, object: nil)
     }
+
+    // MARK: editor options
+
+    /// What each running plugin asked for with `n4m.editor.setOption`; the plugin turned on last wins when they disagree.
+    private var optionValues: [String: [EditorOption: Bool]] = [:]
+
+    func isOn(_ option: EditorOption) -> Bool {
+        var value = false
+        for id in startOrder { if let v = optionValues[id]?[option] { value = v } }
+        return value
+    }
+
+    func setEditorOption(plugin: String, option: EditorOption, value: Bool) {
+        optionValues[plugin, default: [:]][option] = value
+        NotificationCenter.default.post(name: .pluginEditorStateDidChange, object: nil)
+    }
+
+    /// True while any plugin is running: the app only builds document events then.
+    var hasRunningPlugins: Bool { !runtimes.isEmpty }
 
     // MARK: panels
 
