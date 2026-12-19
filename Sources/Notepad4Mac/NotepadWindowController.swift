@@ -2,11 +2,13 @@ import AppKit
 import NotepadCore
 
 final class NotepadWindowController: NSWindowController, NSWindowDelegate {
-    /// `TabStore` holds each document's URL, dirty flag and text format. A window has one document, unless a plugin turned tabs on.
+    /// `TabStore` holds each document's URL, dirty flag and text format. A window has one document, unless tabs are on (View > Tabs or a plugin).
     let tabs = TabStore()
     /// One editor per open document, made the first time its tab is shown.
     private(set) var editors: [UUID: EditorViewController] = [:]
     private(set) var tabsEnabled = false
+    /// View > Tabs, or a plugin that holds several documents in a window.
+    private var wantsTabs: Bool { AppSettings.tabs || PluginManager.shared.tabsEnabled }
     private let tabStrip = TabStripView()
     private let editorHost = NSView()
     private var tabStripHeight: NSLayoutConstraint!
@@ -64,7 +66,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         return NSFont(descriptor: defaultFont.fontDescriptor, size: size)
     }
 
-    var statusBarVisible: Bool { showStatusBar && !wordWrap && PluginManager.shared.chrome.statusBar != .hidden }
+    var statusBarVisible: Bool { showStatusBar && !wordWrap && PluginManager.shared.chrome.statusBar != .hidden }   // Zen never hides it
     var currentEditor: EditorViewController? { editor }
 
     init(restoreFrame: Bool = true) {
@@ -132,13 +134,18 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         applyThemeToWindow()
         applyWindowSettings()
         applyChrome()
-        setTabsEnabled(PluginManager.shared.tabsEnabled)
+        setTabsEnabled(wantsTabs)
         NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.applyChrome()
-            self?.setTabsEnabled(PluginManager.shared.tabsEnabled)
+            self?.setTabsEnabled(self?.wantsTabs ?? false)
             if self?.chosenFont == nil { self?.applyViewSettings() }   // a plugin can supply the editor font
         }
-        NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { [weak self] _ in self?.applyWindowSettings() }
+        NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.applyWindowSettings()
+            if self.zenActive != self.appliedZen { self.applyChrome() }
+            self.setTabsEnabled(self.wantsTabs)
+        }
         NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.applyThemeToWindow()
             self?.applyChrome()
@@ -299,7 +306,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         ])
     }
 
-    // MARK: tabs (only while a plugin has turned them on)
+    // MARK: tabs (only while View > Tabs or a plugin has turned them on)
 
     func refreshTabStrip() {
         guard tabsEnabled else { return }
@@ -491,17 +498,75 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     func refreshStatusBar() {
         guard statusBarVisible else { return }
+        pushStatus()
+        scheduleWordCount()
+    }
+
+    private func pushStatus() {
         let tab = doc
         let (line, column) = FindEngine.lineColumn(in: editor.text, utf16Offset: editor.textView.selectedRange().location)
-        statusBar.update(line: line, column: column, zoomPercent: zoomPercent,
+        statusBar.update(line: line, column: column, words: wordLabel, zoomPercent: zoomPercent,
                          lineEnding: tab.format.lineEnding, encoding: tab.format.encoding)
+    }
+
+    // MARK: word count
+
+    /// Counting runs a moment after the last keystroke, and off the main thread for big texts, so typing never waits on it.
+    private var wordLabel = WordCount.label(words: 0, selected: nil)
+    private var wordCountTimer: Timer?
+    private var wordCountGeneration = 0
+    private static let countQueue = DispatchQueue(label: "Notepad4Mac.wordcount", qos: .utility)
+    private static let backgroundCountThreshold = 200_000
+
+    private func scheduleWordCount() {
+        guard wordCountTimer == nil else { return }
+        wordCountTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: false) { [weak self] _ in self?.recountWords() }
+    }
+
+    private func recountWords() {
+        wordCountTimer = nil
+        guard statusBarVisible else { return }
+        let textView = editor.textView
+        let selection = textView.selectedRange()
+        wordCountGeneration += 1
+        let generation = wordCountGeneration
+        func label(_ text: String) -> String {
+            let units = text.utf16
+            let total = WordCount.count(units)
+            var selected: Int?
+            if selection.length > 0, selection.location + selection.length <= units.count {
+                let from = units.index(units.startIndex, offsetBy: selection.location)
+                selected = WordCount.count(units[from..<units.index(from, offsetBy: selection.length)])
+            }
+            return WordCount.label(words: total, selected: selected)
+        }
+        let text = editor.text
+        if (textView.textStorage?.length ?? 0) < Self.backgroundCountThreshold {
+            show(wordLabel: label(text))
+        } else {
+            Self.countQueue.async { [weak self] in
+                let result = label(text)
+                DispatchQueue.main.async { if self?.wordCountGeneration == generation { self?.show(wordLabel: result) } }
+            }
+        }
+    }
+
+    private func show(wordLabel new: String) {
+        guard new != wordLabel else { return }
+        wordLabel = new
+        if statusBarVisible { pushStatus() }
     }
 
     /// What plugins ask of the window frame (title bar, menu strip, status bar, borderless) and what the theme says about sizes.
     /// Runs when plugins or the theme change; the default look is what every setting left at `.default` gives.
+    /// Zen Window is on, and no skin is bringing its own frame.
+    private var zenActive: Bool { AppSettings.zenWindow && !SkinStore.shared.isActive }
+    private var appliedZen = false
+
     private func applyChrome() {
         guard let window else { return }
-        let chrome = PluginManager.shared.chrome
+        appliedZen = zenActive
+        let chrome = appliedZen ? ChromeSettings.zen.merging(PluginManager.shared.chrome) : PluginManager.shared.chrome
         let extras = AppearanceManager.shared.extras
         let skinned = SkinStore.shared.isActive
 

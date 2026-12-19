@@ -33,7 +33,9 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         NotificationCenter.default.addObserver(self, selector: #selector(pluginEditorStateChanged(_:)), name: .pluginEditorStateDidChange, object: nil)
         textView.textStorage?.delegate = self
         scrollView.verticalRulerView = gutter
+        NotificationCenter.default.addObserver(self, selector: #selector(editingSettingsChanged), name: AppSettings.didChange, object: nil)
         applyPluginEditorState()
+        applyEditingSettings()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -87,6 +89,16 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         if SkinStore.shared.showsArt, SkinStore.shared.hasBackdropArt { textView.needsDisplay = true }
         decorations.scheduleApply()
         syntax.schedule()
+        (textView as? ArtTextView)?.linkController.schedule()
+    }
+
+    /// View > Clickable Links and Continue Lists.
+    @objc private func editingSettingsChanged() { applyEditingSettings() }
+
+    private func applyEditingSettings() {
+        guard let art = textView as? ArtTextView else { return }
+        art.continuesLists = AppSettings.continueLists
+        art.linkController.isEnabled = AppSettings.clickableLinks
     }
 
     // MARK: plugin editor state (options, decorations, gutter)
@@ -150,6 +162,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         let removed = editedRange.length - delta
         decorations.textEdited(editedRange.location..<(editedRange.location + removed), newLength: editedRange.length)
         syntax.textEdited(at: editedRange.location)
+        (textView as? ArtTextView)?.linkController.schedule()
         onEdit?(editedRange.location, removed, editedRange.length)
     }
 
@@ -182,6 +195,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         textView.string = text
         decorations.textReplaced()
         gutter.textChanged()
+        (textView as? ArtTextView)?.linkController.reset()
         syntax.reset()
         syntax.schedule()
         textView.undoManager?.removeAllActions()

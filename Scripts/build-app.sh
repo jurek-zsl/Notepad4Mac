@@ -11,8 +11,8 @@ if [ "${ARCHS:-universal}" = "native" ]; then
 else
   ARCH_FLAGS=(--arch arm64 --arch x86_64)
 fi
-swift build -c release "${ARCH_FLAGS[@]}"
-BIN="$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)/Notepad4Mac"
+swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
+BIN="$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/Notepad4Mac"
 APP=build/Notepad4Mac.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

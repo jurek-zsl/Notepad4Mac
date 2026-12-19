@@ -31,6 +31,10 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .alwaysOnTop: AppSettings.alwaysOnTop.toggle()
         case .windowOpacity: OpacityPanel.shared.present()
         case .reopenLastFiles: AppSettings.reopenLastFiles.toggle()
+        case .zenWindow: AppSettings.zenWindow.toggle()
+        case .tabs: AppSettings.tabs.toggle()
+        case .clickableLinks: AppSettings.clickableLinks.toggle()
+        case .continueLists: AppSettings.continueLists.toggle()
         case .globalHotkey: (NSApp.delegate as? AppDelegate)?.setGlobalHotkey(!AppSettings.globalHotkey)
         case .clearRecent: NSDocumentController.shared.clearRecentDocuments(nil)
         case .skinDefault: SkinStore.shared.deselect()
@@ -96,6 +100,9 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .zoomOut: c.setZoom(c.zoomPercent - 10)
         case .zoomReset: c.setZoom(100)
         case .statusBar: c.setShowStatusBar(!c.showStatusBar)
+        case .newTab: if c.tabsEnabled { c.newTab() }
+        case .nextTab: c.selectNextTab(by: 1)
+        case .previousTab: c.selectNextTab(by: -1)
         case .undo: NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
         case .redo: NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
         case .cut: NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil)
@@ -125,6 +132,10 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .skinShowArt: return SkinStore.shared.showsArt
         case .alwaysOnTop: return AppSettings.alwaysOnTop
         case .reopenLastFiles: return AppSettings.reopenLastFiles
+        case .zenWindow: return AppSettings.zenWindow
+        case .tabs: return AppSettings.tabs || PluginManager.shared.tabsEnabled
+        case .clickableLinks: return AppSettings.clickableLinks
+        case .continueLists: return AppSettings.continueLists
         case .globalHotkey: return AppSettings.globalHotkey
         default: return false
         }
@@ -135,6 +146,10 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         switch action {
         case .appearanceSystem, .appearanceLight, .appearanceDark: return !SkinStore.shared.isActive   // a skin sets all colours
         case .skinShowArt: return SkinStore.shared.hasBackdropArt   // greyed out with no skin, or a skin without art
+        case .zenWindow: return !SkinStore.shared.isActive          // a skin brings its own window frame
+        case .tabs: return !PluginManager.shared.tabsEnabled         // a plugin that holds tabs on decides
+        case .newTab, .nextTab, .previousTab: return (c?.tabsEnabled ?? false) && (action == .newTab || (c?.tabs.tabs.count ?? 0) > 1)
+        case .clickableLinks, .continueLists: return true
         case .newWindow, .exit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder, .themeDefault,
              .pluginManager, .pluginInstall, .pluginOpenFolder, .pluginReload, .pluginLog: return true
         case .clearRecent: return !NSDocumentController.shared.recentDocumentURLs.isEmpty
@@ -193,7 +208,8 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     }
 
     private func isCheckable(_ action: AppAction) -> Bool {
-        [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark, .skinDefault, .skinShowArt, .themeDefault].contains(action)
+        [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark, .skinDefault, .skinShowArt, .themeDefault,
+         .zenWindow, .tabs, .clickableLinks, .continueLists, .alwaysOnTop, .reopenLastFiles, .globalHotkey].contains(action)
     }
 
     func buildMainMenu() -> NSMenu {

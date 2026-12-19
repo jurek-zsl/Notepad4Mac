@@ -33,6 +33,30 @@ enum AppSettings {
         set { set(newValue, forKey: "globalHotkey") }
     }
 
+    /// On unless switched off: real macOS title bar, no menu strip, status bar on top. Off is the Windows-style frame.
+    static var zenWindow: Bool {
+        get { flag("zenWindow", default: true) }
+        set { set(newValue, forKey: "zenWindow") }
+    }
+
+    /// Off unless switched on: a window can hold several documents, shown as tabs (a plugin can also turn tabs on).
+    static var tabs: Bool {
+        get { flag("tabs", default: false) }
+        set { set(newValue, forKey: "tabs") }
+    }
+
+    /// On unless switched off: web and mail addresses in the text are underlined and ⌘-click opens them.
+    static var clickableLinks: Bool {
+        get { flag("clickableLinks", default: true) }
+        set { set(newValue, forKey: "clickableLinks") }
+    }
+
+    /// On unless switched off: Return on a `- `, `* ` or `1. ` line starts the next item (and on an empty item clears the marker).
+    static var continueLists: Bool {
+        get { flag("continueLists", default: true) }
+        set { set(newValue, forKey: "continueLists") }
+    }
+
     /// Paths of the files that were open at the end of the last session.
     /// The files open when the app last closed, grouped by window. An older version saved one flat list (a window per file) under
     /// "lastSession"; that is still read when nothing is saved in the new form.
@@ -45,6 +69,15 @@ enum AppSettings {
         set { if !sessionDisabled { defaults.set(newValue, forKey: "lastSessionWindows") } }
     }
 
+
+    /// A yes/no setting. Besides a saved boolean it reads `-key NO` / `-key YES` on the command line (a string), so a run can be
+    /// started with a setting changed without touching the saved one.
+    private static func flag(_ key: String, default fallback: Bool) -> Bool {
+        guard let value = defaults.object(forKey: key) else { return fallback }
+        if let bool = value as? Bool { return bool }
+        if let text = value as? String { return ["yes", "true", "1"].contains(text.lowercased()) }
+        return fallback
+    }
 
     private static func set(_ value: Any, forKey key: String) {
         defaults.set(value, forKey: key)

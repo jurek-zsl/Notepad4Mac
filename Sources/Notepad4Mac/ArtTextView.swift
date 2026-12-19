@@ -40,7 +40,60 @@ final class ArtTextView: NSTextView {
     var autoIndent = false
     var autoCloseBrackets = false
 
+    /// View > Continue Lists: Return on a bullet or numbered item starts the next one.
+    var continuesLists = false
+
+    private(set) lazy var linkController = LinkController(textView: self)
+    /// The tool tip texts of the rectangles added in `resetCursorRects` (AppKit keeps only a pointer to each).
+    private var toolTipTexts: [LinkToolTip] = []
+
     override func draw(_ dirtyRect: NSRect) { SkinFont.render { super.draw(dirtyRect) } }
+
+    // MARK: links (⌘-click opens an underlined address)
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 1, event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command,
+           let link = linkController.link(at: convert(event.locationInWindow, from: nil)), LinkFinder.isOpenable(link.url) {
+            NSWorkspace.shared.open(link.url)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    /// The link pointer and a tool tip over each address that is on screen.
+    func linksChanged() { window?.invalidateCursorRects(for: self) }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        removeAllToolTips()
+        toolTipTexts = []
+        let visible = visibleRect
+        for (rect, link) in linkController.rects() where rect.intersects(visible) {
+            let tip = LinkToolTip(link.url)
+            toolTipTexts.append(tip)
+            addCursorRect(rect.intersection(visible), cursor: .pointingHand)
+            addToolTip(rect, owner: self, userData: Unmanaged.passUnretained(tip).toOpaque())
+        }
+    }
+
+    // MARK: lists
+
+    /// Handles Return on a list line. False when the line is not a list item (or the caret is not after its marker).
+    private func continueList(at caret: Int) -> Bool {
+        let ns = string as NSString
+        var line = ns.lineRange(for: NSRange(location: caret, length: 0))
+        guard line.length <= 1000 else { return false }
+        while line.length > 0, [0x0A, 0x0D].contains(ns.character(at: line.location + line.length - 1)) { line.length -= 1 }
+        switch ListContinuation.newline(line: ns.substring(with: line), caret: caret - line.location) {
+        case .none:
+            return false
+        case let .insert(text):
+            insertText(text, replacementRange: NSRange(location: caret, length: 0))
+        case let .clear(length):
+            insertText("", replacementRange: NSRange(location: line.location, length: length))
+        }
+        return true
+    }
 
     // MARK: current line
 
@@ -77,6 +130,7 @@ final class ArtTextView: NSTextView {
 
     override func insertNewline(_ sender: Any?) {
         let sel = selectedRange()
+        if continuesLists, sel.length == 0, !hasMarkedText(), continueList(at: sel.location) { return }
         guard autoIndent, sel.length == 0, !hasMarkedText() else { super.insertNewline(sender); return }
         let ns = string as NSString
         let lineStart = ns.lineRange(for: NSRange(location: sel.location, length: 0)).location
@@ -130,5 +184,18 @@ final class ArtTextView: NSTextView {
             placed.append(r)
             Crisp.sprite(sprite, at: r.origin, alpha: strength, scale: placement.scale)
         }
+    }
+}
+
+/// Keeps a link's address alive for the tool tip rectangle that shows it.
+final class LinkToolTip: NSObject {
+    let text: String
+    init(_ url: URL) { text = "⌘-click to open \(url.absoluteString)" }
+}
+
+extension ArtTextView: NSViewToolTipOwner {
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        guard let data else { return "" }
+        return Unmanaged<LinkToolTip>.fromOpaque(data).takeUnretainedValue().text
     }
 }

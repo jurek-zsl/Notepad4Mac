@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Zen Window** is now built in and **on by default** (View > Zen Window): the real macOS title bar, every menu in the
+  menu bar, the status bar on top. Untick it for the Windows-style frame. A skin brings its own frame, so Zen steps aside
+  while one is active. A plugin's own window chrome is still layered on top. (The `chrome-zen` example plugin showed
+  this; it stays as an example of `contributes.chrome`.)
+- **Tabs** (View > Tabs, off by default) work in both window styles without a plugin: `⌘T` new tab, `⇧⌘]` / `⇧⌘[` next
+  and previous, `⌘W` closes a tab. Plugins that turn tabs on still do.
+- **Word count** in the status bar ("1,234 words", "12 of 1,234 words" for a selection), counted off the typing path.
+- **Clickable links** (View > Clickable Links, on by default): web and e-mail addresses are underlined and open with
+  ⌘-click. Only `http`, `https`, `ftp` and `mailto` are ever opened.
+- **Continue Lists** (View > Continue Lists, on by default): Return on a `- `, `* ` or `1. ` line starts the next item;
+  Return on an empty item clears the marker.
+- **Windows-1252** encoding (Save As, status bar). Files that are not valid UTF-8 now open as Windows-1252 when every
+  byte is defined there, otherwise as Mac OS Roman as before; the bytes are written back unchanged.
+- The macOS menu bar now shows check marks for Always on Top, Reopen Last Files and New Window Hotkey.
+- `Scripts/build-app.sh` works with `ARCHS=native` on the macOS system bash.
 - Community plugins and skins now live in [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization),
   with downloads, previews and contribution rules. The `Plugins/` downloads folder and
   `Scripts/build-plugin-downloads.sh` are removed from this repository.

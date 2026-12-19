@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TextEncoding: String, CaseIterable, Codable, Equatable, Sendable {
-    case utf8, utf8BOM, utf16LE, utf16BE, macRoman
+    case utf8, utf8BOM, utf16LE, utf16BE, macRoman, windows1252
 
     /// The name the status bar and the Save As encoding menu show.
     public var displayName: String {
@@ -11,6 +11,7 @@ public enum TextEncoding: String, CaseIterable, Codable, Equatable, Sendable {
         case .utf16LE: return "UTF-16 LE"
         case .utf16BE: return "UTF-16 BE"
         case .macRoman: return "Mac OS Roman"
+        case .windows1252: return "Windows-1252"
         }
     }
 }
@@ -81,10 +82,19 @@ public enum TextCodec {
             if let bytes = body.data(using: .macOSRoman) {
                 return EncodedText(data: bytes, format: format)
             }
-            var fallback = format
-            fallback.encoding = .utf8
-            return EncodedText(data: Data(body.utf8), format: fallback)
+            return utf8Fallback(body, format)
+        case .windows1252:
+            if let bytes = body.data(using: .windowsCP1252) {
+                return EncodedText(data: bytes, format: format)
+            }
+            return utf8Fallback(body, format)
         }
+    }
+
+    private static func utf8Fallback(_ body: String, _ format: TextFormat) -> EncodedText {
+        var fallback = format
+        fallback.encoding = .utf8
+        return EncodedText(data: Data(body.utf8), format: fallback)
     }
 
     private static func decodeRaw(_ data: Data) -> (String, TextEncoding) {
@@ -99,7 +109,9 @@ public enum TextCodec {
             return (s, .utf16BE)
         }
         if let s = String(data: data, encoding: .utf8) { return (s, .utf8) }
-        // Mac OS Roman maps every byte, so this never fails.
+        // Not UTF-8: most such files come from Windows. Windows-1252 leaves five bytes undefined, so it can refuse a file;
+        // Mac OS Roman maps every byte, so the last resort never fails. Both write the same bytes back.
+        if let s = String(data: data, encoding: .windowsCP1252) { return (s, .windows1252) }
         return (String(data: data, encoding: .macOSRoman) ?? "", .macRoman)
     }
 
