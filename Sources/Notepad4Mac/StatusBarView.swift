@@ -17,7 +17,7 @@ final class StatusBarView: ThemedView {
 
     init() {
         super.init(background: { $0.statusBar })
-        update(line: 1, column: 1, zoomPercent: 100, lineEnding: .lf, encoding: .utf8)
+        update(line: 1, column: 1, words: WordCount.label(words: 0, selected: nil), zoomPercent: 100, lineEnding: .lf, encoding: .utf8)
         NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in self?.needsDisplay = true }
     }
 
@@ -35,9 +35,11 @@ final class StatusBarView: ThemedView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func update(line: Int, column: Int, zoomPercent: Int, lineEnding: LineEnding, encoding: TextEncoding) {
+    func update(line: Int, column: Int, words: String, zoomPercent: Int, lineEnding: LineEnding, encoding: TextEncoding) {
+        let wordsWidth = max(90, ceil((words as NSString).size(withAttributes: [.font: SkinFont.interface()]).width) + 24)
         fields = [
             ("Ln \(line), Col \(column)", 130),
+            (words, wordsWidth),
             ("\(zoomPercent)%", 56),
             (lineEnding.displayName, 118),
             (encoding.displayName, 120),

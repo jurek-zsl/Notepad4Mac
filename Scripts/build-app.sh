@@ -11,12 +11,20 @@ if [ "${ARCHS:-universal}" = "native" ]; then
 else
   ARCH_FLAGS=(--arch arm64 --arch x86_64)
 fi
-swift build -c release "${ARCH_FLAGS[@]}"
-BIN="$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)/Notepad4Mac"
+swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
+BIN="$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/Notepad4Mac"
 APP=build/Notepad4Mac.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Notepad4Mac"
+# Sparkle (updates). The app is not sandboxed, so Sparkle's XPC services are not needed and are left out.
+SPARKLE="$(find .build/artifacts/sparkle -type d -name Sparkle.framework -path '*macos-arm64_x86_64*' | head -1)"
+[ -n "$SPARKLE" ] || { echo "build-app: Sparkle.framework not found; run swift build first" >&2; exit 1; }
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
+FW="$APP/Contents/Frameworks/Sparkle.framework"
+rm -rf "$FW/XPCServices" "$FW/Versions/B/XPCServices"
+rm -rf "$FW/Headers" "$FW/PrivateHeaders" "$FW/Modules" "$FW/Versions/B/Headers" "$FW/Versions/B/PrivateHeaders" "$FW/Versions/B/Modules"   # build-time only
 strip -x "$APP/Contents/MacOS/Notepad4Mac" 2>/dev/null   # drop local symbols (~40% smaller); signed below
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"; fi
 cp Resources/notepad4mac "$APP/Contents/Resources/notepad4mac"   # command-line launcher, see the README
@@ -39,6 +47,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>SUFeedURL</key><string>https://github.com/jurek-zsl/Notepad4Mac/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>LgGB4UagafQoRCd3G8vTbR2IljTWPFR2g7qcZBzQI78=</string>
+  <key>SUEnableAutomaticChecks</key><false/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key>
@@ -60,5 +71,5 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "$APP"
+codesign --force --deep --sign - "$APP"
 echo "Built $APP"

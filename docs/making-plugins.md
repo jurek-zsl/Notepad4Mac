@@ -167,6 +167,11 @@ A plugin with only a `themes` entry needs no JavaScript and no permission. Each 
 A word that is not in the list is ignored. If several plugins set the same key, the one turned on last wins and the
 log says so.
 
+Your settings are layered over the built-in **Zen Window** (View > Zen Window, on by default), which is a native title bar,
+no menu strip and the status bar on top: a key you leave out, or leave at `default`, is Zen's value while it is on, and
+the app's Windows-style value once the user turned Zen off. To get the drawn Notepad title bar while Zen is on, a plugin
+cannot ask for it; set `hidden` and draw your own, or leave the choice to the user.
+
 ## The editor
 
 Offsets are UTF-16 units (the same as JavaScript string indexes: an emoji is 2) and lines count from 1. A line break is `\n`,
@@ -234,13 +239,13 @@ At start-up call `n4m.documents.current()` for what is already open; events only
 
 ## Tabs
 
-A window holds one document, exactly as Notepad4Mac always has, until a plugin with the `window` permission turns tabs on,
-either with `"tabs": true` in `plugin.json` or by calling `n4m.window.enableTabs()`. Every window then shows a tab strip above the
+A window holds one document until tabs are on: either the user ticks View > Tabs (no plugin needed), or a plugin with the
+`window` permission turns them on, either with `"tabs": true` in `plugin.json` or by calling `n4m.window.enableTabs()`. Every window then shows a tab strip above the
 editor: click a tab to select it, click its × (or middle-click) to close it, click + for a new one. Opening a file, from File >
 Open, a drag or `n4m.documents.open`, adds a tab to the window in front (a file that is already open is just selected, even in another
 window). ⌘W closes the selected tab and the window with its last one; closing a window asks about each unsaved document.
 
-If no running plugin wants tabs any more (it was turned off, quarantined or called `n4m.window.enableTabs(false)`), each document that is
+If View > Tabs is off and no running plugin wants tabs any more (it was turned off, quarantined or called `n4m.window.enableTabs(false)`), each document that is
 not selected moves into a window of its own, unsaved changes and all, and windows go back to one document.
 
 ```js

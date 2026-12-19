@@ -4,10 +4,11 @@
 
 # Notepad4Mac
 
-**A tiny, instant plain-text editor for macOS that looks like the Notepad you grew up with.**
+**A tiny, instant plain-text editor for macOS, with the Notepad you grew up with one click away.**
 
-Hard-edged Windows-style frame, light and dark themes, and Winamp-style skins.
-Native AppKit, no dependencies, about a megabyte for a universal (Apple Silicon and Intel) app.
+A calm native macOS window by default (*Zen Window*), tabs when you want them, a word count, links you can open and
+lists that continue themselves. Switch to the hard-edged Windows-style frame, light and dark themes or a Winamp-style skin
+whenever you like. Native AppKit; the only third-party code is Sparkle, for updates. About 6 MB for a universal (Apple Silicon and Intel) app.
 
 **[Download for macOS](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)** · signed and notarized · Apple Silicon and Intel
 
@@ -23,27 +24,44 @@ Native AppKit, no dependencies, about a megabyte for a universal (Apple Silicon 
 
 ## Why
 
-TextEdit and Notes are heavier than a scratchpad should be. Notepad4Mac opens at once, edits plain text and nothing
-else, and looks the way Notepad does: flat window, menu strip inside the window, pale square scroll bars, no rounded
-anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/ForLoopCodes/legacy-notepad).
+TextEdit and Notes are heavier than a scratchpad should be. Notepad4Mac opens at once and edits plain text and nothing
+else. Out of the box it is a quiet macOS window: the real title bar, your menus in the menu bar, the status bar on top.
+Untick **View > Zen Window** and it becomes the way Notepad looks: flat window, menu strip inside the window, pale square
+scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/ForLoopCodes/legacy-notepad).
 
 | | |
 |---|---|
-| **Small** | The universal `.app` (Apple Silicon and Intel, icon and six skins included) is about 1.5 MB; the `.dmg` download is about 1 MB. |
-| **Native** | Pure AppKit and Swift. No SwiftUI, no web view, no third-party packages. Only Apple frameworks. |
-| **Crisp** | The frame, menus, scroll bars and caption buttons are drawn by the app on whole pixels with anti-aliasing off, so edges stay hard like the original. Text keeps normal macOS rendering. |
-| **Private** | The app itself makes no network connections, and has no telemetry and no accounts. (A plugin can reach only the hosts it names, and only if you turned it on.) Crash-recovery text stays in a folder only you can read. |
+| **Small** | The universal `.app` (Apple Silicon and Intel, icon, six skins and the updater included) is about 6 MB; the `.dmg` download is about 3 MB. |
+| **Native** | Pure AppKit and Swift. No SwiftUI, no web view. Apple frameworks plus [Sparkle](https://sparkle-project.org), the standard macOS updater, as the one third-party package. |
+| **Crisp** | In the Windows-style frame, the frame, menus, scroll bars and caption buttons are drawn by the app on whole pixels with anti-aliasing off, so edges stay hard like the original. Text keeps normal macOS rendering. |
+| **Private** | The app makes no network connection of its own, and has no telemetry and no accounts. The one exception is the update check (Edit > *Check for Updates…*, or *Automatically Check for Updates*, which is off until you turn it on): it downloads a small feed from GitHub and sends nothing but the app and macOS versions. (A plugin can reach only the hosts it names, and only if you turned it on.) Crash-recovery text stays in a folder only you can read. |
 
 ## Features
 
-- **Windows-style window:** custom title bar with minimise, maximise and close buttons, in-window menu strip
-  (File, Edit, Format, View, Plugins, Help), flat dropdown menus and flat scroll bars. One document per window.
+- **Two window styles:** **Zen Window** (View > Zen Window, on by default) is a native macOS window: the real title bar,
+  every menu in the menu bar, the status bar on top. With it off you get the Windows-style frame: custom title bar with
+  minimise, maximise and close buttons, in-window menu strip (File, Edit, Format, View, Plugins, Help), flat dropdown
+  menus and flat scroll bars. A skin always uses the Windows-style frame.
+- **Tabs:** **View > Tabs** (off by default) lets a window hold several documents in a tab strip, in either window style.
+  `⌘T` opens a tab, `⇧⌘]` and `⇧⌘[` move between them, `⌘W` closes one. Turn it off and the extra tabs get windows of
+  their own.
 - **Editing:** undo and redo, Find, Find Next, Replace, Go To line, Time/Date (F5), word wrap, font picker, zoom
   (10 to 500 %), and an optional status bar with line and column, zoom, line endings and encoding.
-- **Files that behave:** reads and writes UTF-8 (with or without BOM), UTF-16 LE/BE and Mac OS Roman, and keeps a
-  file's original encoding and line endings (LF or CRLF) when you save. **Save As** has Encoding and Line endings
+- **Word count:** the status bar shows the words in the document, or "12 of 120 words" for a selection. A lone `-`, `*`
+  or dash is not a word.
+- **Links:** web addresses (`http`, `https`, `ftp`) and e-mail addresses are underlined and open with **⌘-click**
+  (the pointer turns into a hand over them). Nothing else is ever opened. Switch it off in View > Clickable Links.
+- **Lists that continue:** press Return on a `- item`, `* item` or `1. item` line and the next line starts with the next
+  marker (`2. `), indentation kept. Press Return again on the empty item and the marker disappears. Switch it off in
+  View > Continue Lists.
+- **Files that behave:** reads and writes UTF-8 (with or without BOM), UTF-16 LE/BE, Windows-1252 and Mac OS Roman, and
+  keeps a file's original encoding and line endings (LF or CRLF) when you save. A file that is not valid UTF-8 opens as
+  Windows-1252 (or Mac OS Roman if it uses bytes Windows-1252 leaves undefined) and is written back byte for byte. **Save As** has Encoding and Line endings
   menus to convert a file. Saves are atomic, follow symlinks and refuse read-only files instead of replacing them.
   Tested with a 20 MB text file.
+- **Updates:** **Edit > Check for Updates…** looks for a new version now; **Edit > Automatically Check for Updates** (off
+  until you turn it on) does it in the background. Updates are signed with the project's key and Apple-notarized, and
+  Sparkle refuses anything that does not verify.
 - **Safe:** unsaved text is written to a private recovery folder every couple of seconds while you type. After a crash,
   a force quit or a power cut, the app reopens with your text back, still unsaved. A normal quit or an explicit
   *Don't Save* removes it.
@@ -60,7 +78,7 @@ anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/For
   time you open it.
 - **Light and dark:** follows macOS, or force either one from View > Appearance.
 - **Plugins:** small JavaScript programs that add commands, menu items, shortcuts and status bar items, run programs,
-  read files and react to your text, and can reshape the window: sidebars, tabs, themes, a different title bar.
+  read files and react to your text, and can reshape the window: sidebars, themes, a different title bar.
   Off until you turn them on, with the permissions each one asks for shown first. **NoteCode** is a bundled plugin
   that turns the app into a VSCode-style code editor. See [Plugins](#plugins).
 - **Skins:** load real Winamp `.wsz` skins, or the app's own `.npsz` format, which adds pictures drawn for this app.
@@ -79,7 +97,8 @@ brew tap jurek-zsl/notepad4mac https://github.com/jurek-zsl/Notepad4Mac
 brew install --cask notepad4mac
 ```
 
-This installs the same signed release, and also puts the `notepad4mac` command on your path. Recent Homebrew versions
+This installs the same signed release, and also puts the `notepad4mac` command on your path. The app updates itself
+(see Updates above), so `brew upgrade` is not needed. Recent Homebrew versions
 ask you to trust a third-party tap first (`brew trust jurek-zsl/notepad4mac`). The cask is in this repository
 (`Casks/notepad4mac.rb`), so it is not part of the main Homebrew list.
 
@@ -110,12 +129,14 @@ notepad4mac notes.txt todo.txt     # a file that does not exist yet is created e
 | | | | |
 |---|---|---|---|
 | New window | `⌘N` | Find | `⌘F` |
-| Open | `⌘O` | Find Next | `⌘G` |
-| Save | `⌘S` | Replace | `⌥⌘F` |
-| Save As | `⇧⌘S` | Go To line | `⌘L` |
-| Print | `⌘P` | Time/Date | `F5` |
-| Page Setup | `⇧⌘P` | Zoom in / out / reset | `⌘=` / `⌘-` / `⌘0` |
-| Close window | `⌘W` | Quit | `⌘Q` |
+| New tab (tabs on) | `⌘T` | Find Next | `⌘G` |
+| Open | `⌘O` | Replace | `⌥⌘F` |
+| Save | `⌘S` | Go To line | `⌘L` |
+| Save As | `⇧⌘S` | Time/Date | `F5` |
+| Print | `⌘P` | Zoom in / out / reset | `⌘=` / `⌘-` / `⌘0` |
+| Page Setup | `⇧⌘P` | Next / previous tab | `⇧⌘]` / `⇧⌘[` |
+| Close window or tab | `⌘W` | Quit | `⌘Q` |
+| Open a link | `⌘-click` | | |
 
 ## Skins
 
@@ -186,13 +207,13 @@ What the API covers today:
 | Commands and keys | Commands, menu items in any menu (new menus too), shortcuts with `when` conditions |
 | Editor | Read and change the text and the selection, with undo, in UTF-16 offsets |
 | Interface | Status bar items, toasts, prompts, confirms, a fuzzy quick-pick list |
-| Layout | Sidebars, an activity bar and bottom and right panels drawn from a small view tree (text, lists, trees, inputs, buttons, tabs, even a web view), plus an optional tab strip for several documents per window |
+| Layout | Sidebars, an activity bar and bottom and right panels drawn from a small view tree (text, lists, trees, inputs, buttons, tabs, even a web view), plus a tab strip for several documents per window (also in View > Tabs) |
 | Editor | Line numbers and gutter marks, decorations, current-line and bracket highlight, auto-indent and auto-close, syntax colours from JSON grammars (20 included) |
-| Looks | Colour themes with fonts and syntax colours, and window chrome: native or hidden title bar, no menu strip, status bar on top, borderless |
+| Looks | Colour themes with fonts and syntax colours, and window chrome: native or hidden title bar, no menu strip, status bar on top, borderless (layered over the built-in Zen Window) |
 | Settings | A settings form drawn from `plugin.json`, per-plugin storage |
 | System (permission needed) | Files (optionally only in folders you open for the plugin), programs, `https` to named hosts, the clipboard |
 
-Ideas that fit the API: a Zen writing mode (hidden chrome, wide margins, typewriter font), a Markdown notebook with a
+Ideas that fit the API: a writing mode (wide margins, typewriter font), a Markdown notebook with a
 file tree and live outline, a log viewer that colours levels and tails a file, a Git panel (`process`), a JSON or CSV
 inspector in the sidebar, a retro-terminal look, a word or reading-time counter, snippets, a Markdown preview command, "open in my other
 editor", Git status in the status bar, a pomodoro timer, a translate-selection command (`network`), a notes-to-Notion
@@ -204,11 +225,13 @@ sync, a daily-journal file creator, format-on-save by running `prettier` (`proce
 swift test                # the unit tests, a few seconds
 swift build               # debug build
 Scripts/build-app.sh      # release .app bundle in build/
-Scripts/release.sh        # signed, notarized .dmg (needs a Developer ID certificate, see the script header)
+Scripts/release.sh        # signed, notarized .dmg and the update feed build/appcast.xml (needs a Developer ID certificate
+                          # and the Sparkle key, see the script headers)
 ```
 
 ```
-Sources/NotepadCore/    UI-free logic: text codec, find engine, file writer, menu model, theme,
+Sources/NotepadCore/    UI-free logic: text codec, find engine, file writer, menu model, theme, word count,
+                        list continuation, link finder,
                         zip reader, the skin pipeline and crash-recovery storage. Unit tested.
 Sources/NotepadCore/Plugins/  Plugin manifest, packages, consent, key bindings and the JavaScript runtime.
 Sources/Notepad4Mac/    AppKit app: windows, drawn controls, menus, skin rendering.

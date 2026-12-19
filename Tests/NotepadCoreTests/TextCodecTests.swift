@@ -23,10 +23,26 @@ import Testing
         #expect(c.format.encoding == .utf16BE); #expect(c.text == "a")
     }
 
-    @Test func invalidUTF8FallsBackToMacRoman() {
-        let d = TextCodec.decode(Data([0x80, 0x41]))
+    @Test func invalidUTF8FallsBackToWindows1252() {
+        let d = TextCodec.decode(Data([0x80, 0x41, 0xE9]))
+        #expect(d.format.encoding == .windows1252)
+        #expect(d.text == "€Aé")
+    }
+
+    @Test func windows1252SmartQuotesAndDashesDecode() {
+        let d = TextCodec.decode(Data([0x93, 0x68, 0x69, 0x94, 0x20, 0x96, 0x20, 0x97]))
+        #expect(d.format.encoding == .windows1252)
+        #expect(d.text == "“hi” – —")
+    }
+
+    @Test func bytesWindows1252LeavesUndefinedFallBackToMacRoman() {
+        let d = TextCodec.decode(Data([0x81, 0x41]))
         #expect(d.format.encoding == .macRoman)
-        #expect(d.text == "ÄA")
+        #expect(d.text == "ÅA")
+    }
+
+    @Test func plainASCIIIsStillUTF8() {
+        #expect(TextCodec.decode(Data("plain".utf8)).format.encoding == .utf8)
     }
 
     @Test func crlfIsDetectedAndNormalized() {
@@ -44,6 +60,8 @@ import Testing
         Data([0xFF, 0xFE, 0x61, 0x00, 0x0D, 0x00, 0x0A, 0x00, 0x62, 0x00]),
         Data([0xFE, 0xFF, 0x00, 0x61, 0x00, 0x0A, 0x00, 0x62]),
         Data([0x80, 0x41, 0x0A]),
+        Data([0x81, 0x41, 0x0A]),
+        Data([0xE9, 0x93, 0x94, 0x0D, 0x0A]),
     ])
     func roundTripReproducesBytes(_ data: Data) {
         let d = TextCodec.decode(data)

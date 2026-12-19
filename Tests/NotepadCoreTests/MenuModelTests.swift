@@ -42,6 +42,15 @@ private let itemsWithThemes = MenuModel.menus(skinNames: [], themes: [(id: "p/t"
         #expect(entries.count == 3)
     }
 
+    @Test func editMenuEndsWithCheckForUpdatesAndTheAutomaticChecksSwitch() throws {
+        let edit = try #require(MenuModel.menus.first { $0.title == "Edit" })
+        let items = flatten(edit.entries)
+        #expect(Array(items.suffix(2).map(\.action)) == [.checkForUpdates, .autoUpdates])
+        #expect(items.suffix(2).map(\.title) == ["Check for Updates…", "Automatically Check for Updates"])
+        #expect(items.last?.checkable == true)
+        #expect(items.dropLast().last?.checkable == false)
+    }
+
     @Test func noDuplicateShortcuts() {
         let shortcuts = allItems.compactMap(\.shortcut)
         #expect(Set(shortcuts).count == shortcuts.count)

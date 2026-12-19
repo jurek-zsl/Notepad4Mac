@@ -141,6 +141,16 @@ public struct ChromeSettings: Equatable, Sendable {
 
     public init() {}
 
+    /// The built-in Zen Window (View > Zen Window): the real macOS title bar, no menu strip (the menu bar at the top of the screen
+    /// has every menu), and the status bar on top. A plugin's own chrome settings are merged over it.
+    public static let zen: ChromeSettings = {
+        var c = ChromeSettings()
+        c.titleBar = .native
+        c.menuStrip = .hidden
+        c.statusBar = .top
+        return c
+    }()
+
     /// A value that is missing, not a string or not one of the known words keeps the default.
     public static func parse(_ value: JSONValue) -> ChromeSettings {
         var c = ChromeSettings()

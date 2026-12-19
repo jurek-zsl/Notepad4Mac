@@ -1,8 +1,10 @@
 public enum AppAction: String, CaseIterable, Sendable {
     case newWindow, open, clearRecent, save, saveAs, pageSetup, print, closeWindow, exit
     case undo, redo, cut, copy, paste, delete, find, findNext, replace, goTo, selectAll, timeDate
-    case wordWrap, font
+    case wordWrap, font, continueLists
     case zoomIn, zoomOut, zoomReset, statusBar
+    case zenWindow, tabs, newTab, nextTab, previousTab, clickableLinks
+    case checkForUpdates, autoUpdates
     case alwaysOnTop, windowOpacity, reopenLastFiles, globalHotkey
     case appearanceSystem, appearanceLight, appearanceDark
     case skinDefault, skinShowArt, skinInstall, skinOpenFolder
@@ -63,6 +65,7 @@ public enum MenuModel {
     public static func menus(skinNames: [String], recentPaths: [String] = [], themes: [(id: String, title: String)] = []) -> [MenuSpec] { [
         MenuSpec(title: "File", entries: [
             item("New", .newWindow, cmd("n")),
+            item("New Tab", .newTab, cmd("t")),
             .separator,
             item("Open…", .open, cmd("o")),
             .submenu(title: "Open Recent", entries:
@@ -95,6 +98,9 @@ public enum MenuModel {
             .separator,
             item("Select All", .selectAll, cmd("a")),
             item("Time/Date", .timeDate, Shortcut(key: "f5")),
+            .separator,
+            item("Check for Updates…", .checkForUpdates),
+            item("Automatically Check for Updates", .autoUpdates, checkable: true),
         ]),
         MenuSpec(title: "Format", entries: [
             item("Word Wrap", .wordWrap, checkable: true),
@@ -106,6 +112,14 @@ public enum MenuModel {
             item("Restore Default Zoom", .zoomReset, cmd("0")),
             .separator,
             item("Status Bar", .statusBar, checkable: true),
+            .separator,
+            item("Zen Window", .zenWindow, checkable: true),
+            item("Tabs", .tabs, checkable: true),
+            item("Next Tab", .nextTab, cmd("]", shift: true)),
+            item("Previous Tab", .previousTab, cmd("[", shift: true)),
+            .separator,
+            item("Clickable Links", .clickableLinks, checkable: true),
+            item("Continue Lists", .continueLists, checkable: true),
             .separator,
             item("Always on Top", .alwaysOnTop, checkable: true),
             item("Window Opacity…", .windowOpacity),

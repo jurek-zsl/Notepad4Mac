@@ -5,6 +5,7 @@
 #   SIGNING_IDENTITY="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=notary Scripts/release.sh
 #
 # NOTARY_PROFILE is a keychain profile created once with `xcrun notarytool store-credentials`.
+# The update feed (build/appcast.xml) is signed with the Sparkle key in your login keychain (made once with Sparkle's generate_keys).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${SIGNING_IDENTITY:?set SIGNING_IDENTITY to your Developer ID Application certificate name}"
@@ -15,7 +16,11 @@ DMG="build/Notepad4Mac-$VERSION.dmg"
 
 ARCHS=universal Scripts/build-app.sh
 
-echo "== sign the app (hardened runtime)"
+echo "== sign the app (hardened runtime), Sparkle's parts first"
+SPARKLE_FW="$APP/Contents/Frameworks/Sparkle.framework"
+for part in "$SPARKLE_FW/Versions/B/Autoupdate" "$SPARKLE_FW/Versions/B/Updater.app" "$SPARKLE_FW"; do
+  codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$part"
+done
 codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
@@ -47,4 +52,6 @@ spctl --assess -vv --type exec "$APP" 2>&1 || true
 spctl --assess -vv --type open --context context:primary-signature "$DMG" 2>&1 || true
 (cd build && shasum -a 256 "$(basename "$DMG")" | tee "$(basename "$DMG").sha256")
 echo "Built $DMG"
-echo "Next: publish the GitHub release, then run Scripts/update-cask.sh and commit Casks/notepad4mac.rb."
+Scripts/make-appcast.sh
+echo "Next: publish the GitHub release with the DMG and build/appcast.xml attached (the app reads"
+echo "releases/latest/download/appcast.xml), then run Scripts/update-cask.sh and commit Casks/notepad4mac.rb."

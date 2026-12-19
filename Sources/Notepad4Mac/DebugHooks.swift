@@ -11,9 +11,10 @@ import NotepadCore
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
 ///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
 ///   NOTEPAD_TYPEKEYS=text                 like NOTEPAD_TYPE but one key at a time (a line break is Return, \u{8} is Backspace)
-///   NOTEPAD_OPEN=/file.txt                open a file the way File > Open does (so .LOG stamping and recents apply)
+///   NOTEPAD_OPEN=/a.txt:/b.txt            open files (colon-separated) the way File > Open does (so .LOG stamping and recents apply)
 ///   NOTEPAD_COMMANDS=1.5=id,2=id2         run plugin commands this many seconds after launch (id may be followed by :arg text)
 ///   NOTEPAD_SELECT=<seconds>:<start>:<end> select a range in the first window after a delay
+///   NOTEPAD_LINKREPORT=/path.txt          after a second, write each address found on screen and whether ⌘-click on its middle would open it, then exit
 ///   NOTEPAD_NOSESSION=1                   do not read or write the saved list of files to reopen at the next start
 ///   NOTEPAD_SNAPSHOTDELAY=<seconds>       wait this long before the snapshot (to change a skin file while the app runs)
 ///   NOTEPAD_PRINTPDF=/path.pdf            print the first window to a PDF without any panel, then quit
@@ -53,7 +54,7 @@ enum DebugHooks {
         if let file = env["NOTEPAD_LOAD"], let text = try? String(contentsOfFile: file, encoding: .utf8) {
             controller.currentEditor?.load(text)
         }
-        if let file = env["NOTEPAD_OPEN"] { controller.documentIO.open(urls: [URL(fileURLWithPath: file)]) }
+        if let files = env["NOTEPAD_OPEN"] { controller.documentIO.open(urls: files.split(separator: ":").map { URL(fileURLWithPath: String($0)) }) }
         if let typed = env["NOTEPAD_TYPE"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 controller.currentEditor?.textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -86,6 +87,19 @@ enum DebugHooks {
                     view.cacheDisplay(in: view.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
                 }
+                exit(0)
+            }
+        }
+        if let path = env["NOTEPAD_LINKREPORT"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let art = controller.currentEditor?.textView as? ArtTextView else { exit(1) }
+                var lines: [String] = []
+                for (rect, link) in art.linkController.rects() {
+                    let middle = NSPoint(x: rect.midX, y: rect.midY)
+                    let farRight = NSPoint(x: rect.maxX + 200, y: rect.midY)
+                    lines.append("\(link.url.absoluteString) | middle hit: \(art.linkController.link(at: middle)?.url.absoluteString ?? "none") | far right hit: \(art.linkController.link(at: farRight)?.url.absoluteString ?? "none")")
+                }
+                try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
                 exit(0)
             }
         }
