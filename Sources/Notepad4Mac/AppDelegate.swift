@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SkinStore.shared.seedBundledSkins()
         SkinStore.shared.restoreSelection()
         PluginManager.shared.start()
+        Updater.shared.start()
         NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
         NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { _ in
             NSApp.mainMenu = ActionRouter.shared.buildMainMenu()

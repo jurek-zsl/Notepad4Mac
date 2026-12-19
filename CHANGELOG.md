@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
+
+- **Updates through Sparkle:** Edit > **Check for Updates…** and Edit > **Automatically Check for Updates** (off until you
+  turn it on, so the app still makes no network connection by itself). Updates are verified against the project's EdDSA key
+  and are notarized. The feed is `appcast.xml`, attached to each GitHub release (`Scripts/make-appcast.sh`). Sparkle is now the
+  app's only third-party code, and the app is about 6 MB instead of 1.5 MB. Versions before 1.4.0 have no updater: install this
+  one by hand once.
 
 - **Zen Window** is now built in and **on by default** (View > Zen Window): the real macOS title bar, every menu in the
   menu bar, the status bar on top. Untick it for the Windows-style frame. A skin brings its own frame, so Zen steps aside

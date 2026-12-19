@@ -8,7 +8,7 @@
 
 A calm native macOS window by default (*Zen Window*), tabs when you want them, a word count, links you can open and
 lists that continue themselves. Switch to the hard-edged Windows-style frame, light and dark themes or a Winamp-style skin
-whenever you like. Native AppKit, no dependencies, about a megabyte for a universal (Apple Silicon and Intel) app.
+whenever you like. Native AppKit; the only third-party code is Sparkle, for updates. About 6 MB for a universal (Apple Silicon and Intel) app.
 
 **[Download for macOS](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)** · signed and notarized · Apple Silicon and Intel
 
@@ -31,10 +31,10 @@ scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad
 
 | | |
 |---|---|
-| **Small** | The universal `.app` (Apple Silicon and Intel, icon and six skins included) is about 1.5 MB; the `.dmg` download is about 1 MB. |
-| **Native** | Pure AppKit and Swift. No SwiftUI, no web view, no third-party packages. Only Apple frameworks. |
+| **Small** | The universal `.app` (Apple Silicon and Intel, icon, six skins and the updater included) is about 6 MB; the `.dmg` download is about 3 MB. |
+| **Native** | Pure AppKit and Swift. No SwiftUI, no web view. Apple frameworks plus [Sparkle](https://sparkle-project.org), the standard macOS updater, as the one third-party package. |
 | **Crisp** | In the Windows-style frame, the frame, menus, scroll bars and caption buttons are drawn by the app on whole pixels with anti-aliasing off, so edges stay hard like the original. Text keeps normal macOS rendering. |
-| **Private** | The app itself makes no network connections, and has no telemetry and no accounts. (A plugin can reach only the hosts it names, and only if you turned it on.) Crash-recovery text stays in a folder only you can read. |
+| **Private** | The app makes no network connection of its own, and has no telemetry and no accounts. The one exception is the update check (Edit > *Check for Updates…*, or *Automatically Check for Updates*, which is off until you turn it on): it downloads a small feed from GitHub and sends nothing but the app and macOS versions. (A plugin can reach only the hosts it names, and only if you turned it on.) Crash-recovery text stays in a folder only you can read. |
 
 ## Features
 
@@ -59,6 +59,9 @@ scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad
   Windows-1252 (or Mac OS Roman if it uses bytes Windows-1252 leaves undefined) and is written back byte for byte. **Save As** has Encoding and Line endings
   menus to convert a file. Saves are atomic, follow symlinks and refuse read-only files instead of replacing them.
   Tested with a 20 MB text file.
+- **Updates:** **Edit > Check for Updates…** looks for a new version now; **Edit > Automatically Check for Updates** (off
+  until you turn it on) does it in the background. Updates are signed with the project's key and Apple-notarized, and
+  Sparkle refuses anything that does not verify.
 - **Safe:** unsaved text is written to a private recovery folder every couple of seconds while you type. After a crash,
   a force quit or a power cut, the app reopens with your text back, still unsaved. A normal quit or an explicit
   *Don't Save* removes it.
@@ -94,7 +97,8 @@ brew tap jurek-zsl/notepad4mac https://github.com/jurek-zsl/Notepad4Mac
 brew install --cask notepad4mac
 ```
 
-This installs the same signed release, and also puts the `notepad4mac` command on your path. Recent Homebrew versions
+This installs the same signed release, and also puts the `notepad4mac` command on your path. The app updates itself
+(see Updates above), so `brew upgrade` is not needed. Recent Homebrew versions
 ask you to trust a third-party tap first (`brew trust jurek-zsl/notepad4mac`). The cask is in this repository
 (`Casks/notepad4mac.rb`), so it is not part of the main Homebrew list.
 
@@ -221,7 +225,8 @@ sync, a daily-journal file creator, format-on-save by running `prettier` (`proce
 swift test                # the unit tests, a few seconds
 swift build               # debug build
 Scripts/build-app.sh      # release .app bundle in build/
-Scripts/release.sh        # signed, notarized .dmg (needs a Developer ID certificate, see the script header)
+Scripts/release.sh        # signed, notarized .dmg and the update feed build/appcast.xml (needs a Developer ID certificate
+                          # and the Sparkle key, see the script headers)
 ```
 
 ```

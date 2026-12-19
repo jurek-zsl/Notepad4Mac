@@ -31,6 +31,8 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .alwaysOnTop: AppSettings.alwaysOnTop.toggle()
         case .windowOpacity: OpacityPanel.shared.present()
         case .reopenLastFiles: AppSettings.reopenLastFiles.toggle()
+        case .checkForUpdates: Updater.shared.checkForUpdates()
+        case .autoUpdates: Updater.shared.automaticallyChecks.toggle()
         case .zenWindow: AppSettings.zenWindow.toggle()
         case .tabs: AppSettings.tabs.toggle()
         case .clickableLinks: AppSettings.clickableLinks.toggle()
@@ -132,6 +134,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .skinShowArt: return SkinStore.shared.showsArt
         case .alwaysOnTop: return AppSettings.alwaysOnTop
         case .reopenLastFiles: return AppSettings.reopenLastFiles
+        case .autoUpdates: return Updater.shared.automaticallyChecks
         case .zenWindow: return AppSettings.zenWindow
         case .tabs: return AppSettings.tabs || PluginManager.shared.tabsEnabled
         case .clickableLinks: return AppSettings.clickableLinks
@@ -146,6 +149,8 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         switch action {
         case .appearanceSystem, .appearanceLight, .appearanceDark: return !SkinStore.shared.isActive   // a skin sets all colours
         case .skinShowArt: return SkinStore.shared.hasBackdropArt   // greyed out with no skin, or a skin without art
+        case .checkForUpdates: return Updater.shared.canCheck
+        case .autoUpdates: return Updater.shared.isAvailable
         case .zenWindow: return !SkinStore.shared.isActive          // a skin brings its own window frame
         case .tabs: return !PluginManager.shared.tabsEnabled         // a plugin that holds tabs on decides
         case .newTab, .nextTab, .previousTab: return (c?.tabsEnabled ?? false) && (action == .newTab || (c?.tabs.tabs.count ?? 0) > 1)
@@ -209,7 +214,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
 
     private func isCheckable(_ action: AppAction) -> Bool {
         [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark, .skinDefault, .skinShowArt, .themeDefault,
-         .zenWindow, .tabs, .clickableLinks, .continueLists, .alwaysOnTop, .reopenLastFiles, .globalHotkey].contains(action)
+         .zenWindow, .tabs, .clickableLinks, .continueLists, .autoUpdates, .alwaysOnTop, .reopenLastFiles, .globalHotkey].contains(action)
     }
 
     func buildMainMenu() -> NSMenu {

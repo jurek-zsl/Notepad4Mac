@@ -4,6 +4,7 @@ public enum AppAction: String, CaseIterable, Sendable {
     case wordWrap, font, continueLists
     case zoomIn, zoomOut, zoomReset, statusBar
     case zenWindow, tabs, newTab, nextTab, previousTab, clickableLinks
+    case checkForUpdates, autoUpdates
     case alwaysOnTop, windowOpacity, reopenLastFiles, globalHotkey
     case appearanceSystem, appearanceLight, appearanceDark
     case skinDefault, skinShowArt, skinInstall, skinOpenFolder
@@ -97,6 +98,9 @@ public enum MenuModel {
             .separator,
             item("Select All", .selectAll, cmd("a")),
             item("Time/Date", .timeDate, Shortcut(key: "f5")),
+            .separator,
+            item("Check for Updates…", .checkForUpdates),
+            item("Automatically Check for Updates", .autoUpdates, checkable: true),
         ]),
         MenuSpec(title: "Format", entries: [
             item("Word Wrap", .wordWrap, checkable: true),
