@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Notepad4Mac</title>
+    <link>https://github.com/jurek-zsl/Notepad4Mac</link>
+    <description>Notepad4Mac updates</description>
+    <language>en</language>
+    <item>
+      <title>Version 1.5.2</title>
+      <pubDate>Sun, 20 Dec 2026 21:57:17 +0000</pubDate>
+      <sparkle:version>1.5.2</sparkle:version>
+      <sparkle:shortVersionString>1.5.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/jurek-zsl/Notepad4Mac/blob/main/CHANGELOG.md</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<ul><li><b>Half the size, again:</b> there are now two downloads, one for Apple Silicon (<code>-arm64.dmg</code>, the app is 3.1 MB and the download 1.2 MB) and one for Intel (<code>-x86_64.dmg</code>, 3.2 MB and 1.4 MB), instead of one universal download. Nothing else changes. The app picks the update feed for its own kind of Mac, so each update is the smaller download. This release also carries a universal download, which the apps installed before the split update to (they then follow their own feed). The Homebrew cask picks the right one for your Mac. <code>Scripts/release.sh</code> builds both.</li></ul>]]></description>
+      <enclosure url="https://github.com/jurek-zsl/Notepad4Mac/releases/download/v1.5.2/Notepad4Mac-1.5.2.dmg" type="application/octet-stream" sparkle:edSignature="QDD/TXR3mb/jpjPS8L5WzmtORxYh+iMs4/z1relc1t4Ume8awrHwJq0RHerTMIhht3XIn/REsvo5Jf3bCq6fCA==" length="2237867" />
+    </item>
+  </channel>
+</rss>
