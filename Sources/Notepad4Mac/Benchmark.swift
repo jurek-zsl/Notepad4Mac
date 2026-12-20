@@ -13,8 +13,8 @@ import NotepadCore
     func benchFind(_ query: String) async -> Bool
     func benchReplaceAll(_ query: String, with replacement: String) async -> Int
     func benchGoToLine(_ line: Int) -> Bool
-    /// Returns when everything that runs in the background after opening has finished.
-    func benchWaitUntilIndexed() async
+    /// Waits until the whole file has line numbers; when that was (`Benchmark.now()`), nil for an editor without an index.
+    func benchIndexed() async -> UInt64?
     func benchSave() async -> Bool
 }
 
@@ -30,6 +30,8 @@ final class Benchmark {
 
     static func now() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
     static func ms(since start: UInt64) -> Double { Double(now() - start) / 1e6 }
+    /// Time the main thread has worked, without its waits for the display: `CATransaction.flush` waits when frames come faster than it shows them.
+    private static func cpu() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
 
     private func write(_ name: String, _ value: Double) {
         guard let path, let line = "\(name) \(String(format: "%.2f", value))\n".data(using: .utf8) else { return }
@@ -90,15 +92,16 @@ final class Benchmark {
             write(name, Self.ms(since: start))
         }
         if steps.contains("scroll") {
-            var times: [Double] = []
+            var times: [Double] = [], work: [Double] = []
             // At most 100 steps or 5 seconds each, so a slow build still gets through every step.
             func sweep(_ lines: Int) {
                 let begun = Self.now()
                 for _ in 0..<100 where Self.ms(since: begun) < 5000 {
-                    let start = Self.now()
+                    let start = Self.now(), cpu = Self.cpu()
                     surface.benchScroll(lines: lines)
                     draw(c)
                     times.append(Self.ms(since: start))
+                    work.append(Double(Self.cpu() - cpu) / 1e6)
                 }
             }
             sweep(3)
@@ -109,9 +112,9 @@ final class Benchmark {
             write("scroll_p50_ms", percentile(times, 0.5))
             write("scroll_p95_ms", percentile(times, 0.95))
             write("scroll_max_ms", times.max() ?? 0)
+            write("scroll_work_p95_ms", percentile(work, 0.95))
         }
-        await surface.benchWaitUntilIndexed()
-        write("indexed_ms", Self.ms(since: opened))
+        if let indexed = await surface.benchIndexed() { write("indexed_ms", Double(indexed - opened) / 1e6) }
         if steps.contains("goto"), let line = env["NOTEPAD_BENCH_LINE"].flatMap(Int.init) {
             await timed("goto_ms") { if !surface.benchGoToLine(line) { self.write("goto_failed", 1) } }
         }
@@ -123,16 +126,18 @@ final class Benchmark {
         if steps.contains("type") {
             surface.benchPlaceCaretInMiddle()
             draw(c)
-            var times: [Double] = []
+            var times: [Double] = [], work: [Double] = []
             let begun = Self.now()
             for _ in 0..<50 where Self.ms(since: begun) < 5000 {
-                let start = Self.now()
+                let start = Self.now(), cpu = Self.cpu()
                 surface.benchType("x")
                 draw(c)
                 times.append(Self.ms(since: start))
+                work.append(Double(Self.cpu() - cpu) / 1e6)
             }
             write("type_p50_ms", percentile(times, 0.5))
             write("type_max_ms", times.max() ?? 0)
+            write("type_work_p50_ms", percentile(work, 0.5))
         }
         if steps.contains("replace") {
             await timed("replace_all_ms") { self.write("replaced", Double(await surface.benchReplaceAll("RARE-TOKEN", with: "replaced-token"))) }
@@ -188,6 +193,6 @@ final class Benchmark {
         tv.scrollRangeToVisible(NSRange(location: offset, length: 0))
         return true
     }
-    func benchWaitUntilIndexed() async {}
+    func benchIndexed() async -> UInt64? { nil }
     func benchSave() async -> Bool { (editor.view.window?.windowController as? NotepadWindowController)?.documentIO.save() ?? false }
 }

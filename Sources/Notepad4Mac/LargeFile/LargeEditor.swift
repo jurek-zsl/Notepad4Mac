@@ -1,5 +1,6 @@
 import AppKit
 import NotepadCore
+import os
 
 /// What an editor shows instead of its text view when the file is large: the view, its scrollbars, and everything the window can ask of the document.
 final class LargeEditor: NSObject, FlatScrollerDriver {
@@ -300,7 +301,18 @@ final class LargeEditorView: ThemedView {
 /// The benchmark's steps on a large file, through the same calls the menus and keys make.
 @MainActor final class LargeBenchSurface: BenchSurface {
     private unowned let editor: LargeEditor
-    init(_ editor: LargeEditor) { self.editor = editor }
+    private let indexed = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
+
+    init(_ editor: LargeEditor) {
+        self.editor = editor
+        let index = editor.document.text.index, indexed = indexed
+        // Watched from outside, because the steps before keep the main thread busy.
+        DispatchQueue.global().async {
+            while !index.isComplete { usleep(1000) }
+            let now = Benchmark.now()
+            indexed.withLock { $0 = now }
+        }
+    }
 
     func benchScroll(lines: Int) { editor.textView.scroll(by: CGFloat(lines) * 16) }
     func benchJump(to fraction: Double) { editor.textView.scroll(toFraction: fraction) }
@@ -318,8 +330,9 @@ final class LargeEditorView: ThemedView {
     }
     func benchReplaceAll(_ query: String, with replacement: String) async -> Int { editor.replaceAll(query, with: replacement, matchCase: false) ?? 0 }
     func benchGoToLine(_ line: Int) -> Bool { editor.goTo(line: line) }
-    func benchWaitUntilIndexed() async {
+    func benchIndexed() async -> UInt64? {
         while !editor.document.isIndexed { try? await Task.sleep(nanoseconds: 2_000_000) }
+        return indexed.withLock { $0 }
     }
     func benchSave() async -> Bool { (editor.view.window?.windowController as? NotepadWindowController)?.documentIO.save() ?? false }
 }

@@ -92,7 +92,13 @@ public final class LargeDocument {
             }
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            try? index.build(isCancelled: { job.cancelled.isSet }, progress: { _ in notify() })
+            // Ten times a second is enough to show how far it is; each message redraws the window.
+            nonisolated(unsafe) var last = DispatchTime.now()
+            try? index.build(isCancelled: { job.cancelled.isSet }, progress: { _ in
+                guard last + 0.1 < .now() else { return }
+                last = .now()
+                notify()
+            })
             job.group.leave()
             notify()
         }
