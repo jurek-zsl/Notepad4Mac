@@ -49,10 +49,11 @@ import Testing
 
     @Test func tenMegabytesCountInUnderAHalfSecond() {
         let text = String(repeating: "lorem ipsum dolor\n", count: 600_000)
-        let clock = ContinuousClock()
-        var words = 0
-        let elapsed = clock.measure { words = WordCount.count(text) }
+        // The time this thread worked, not the time that passed: other tests keep all the cores busy meanwhile.
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let words = WordCount.count(text)
+        let milliseconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6
         #expect(words == 1_800_000)
-        #expect(elapsed < .milliseconds(500))
+        #expect(milliseconds < 500)
     }
 }

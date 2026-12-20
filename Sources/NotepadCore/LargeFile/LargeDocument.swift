@@ -168,7 +168,8 @@ public final class LargeDocument {
         recovery = Recovery(store: copy.store, id: copy.id, writer: LargeJournalWriter(store: copy.store, id: copy.id, written: 0))
         text.index.read(from: copy.file)
         text = text.moved(to: copy.file)
-        if !indexed, !text.index.isComplete { startIndexing() }          // goes on where it was
+        // The index goes on from the copy. Only start again if it had given up; two at once would count everything twice.
+        if !indexed, !text.index.isComplete, indexing?.group.wait(timeout: .now()) == .success { startIndexing() }
     }
 
     public func prepareForEditing(in store: LargeRecoveryStore) throws {
@@ -185,6 +186,7 @@ public final class LargeDocument {
         guard !isEdited, let now = FileIdentity(url: url), now != identity else { pending = nil; return false }
         let file = try FileBytes(url: url)
         let grown = recovery == nil && file.isAppended(since: text.file)
+        if grown, !indexed { return false }              // a busy log would never get its index finished
         guard grown || pending == file.identity else { pending = file.identity; return false }
         pending = nil
         let head = try file.read(at: 0, count: min(file.size, LargeFilePolicy.sampleSize))
@@ -205,28 +207,30 @@ public final class LargeDocument {
     /// The text is now what is in the file at `url`.
     public func didSave(to url: URL, identity: FileIdentity) {
         self.url = url
-        self.identity = identity
+        // An unedited text still reads from the file it was opened from: make `reloadIfChanged` go over to the new one.
+        self.identity = recovery == nil ? text.file.identity : identity
         isEdited = false
         groupOpen = false
-        recovery.map { $0.store.discardJournal(id: $0.id) }     // the copy stays: the text still reads from it
+        recovery?.writer.discard()                        // the copy stays: the text still reads from it
     }
 
     // MARK: crash recovery
 
     public struct Journal: Sendable {
-        let writer: LargeJournalWriter, text: LargeText, path: String
+        let writer: LargeJournalWriter, epoch: Int, text: LargeText, path: String
         public var pieceCount: Int { text.pieces.count }
-        public func write() throws { try writer.write(text, path: path) }
+        public func write() throws { try writer.write(text, path: path, epoch: epoch) }
     }
 
     /// What has to be written for the unsaved changes to survive a crash; call `write()` on one queue. nil when there are none.
     public func journal() -> Journal? {
         guard isEdited, let recovery else { return nil }
-        return Journal(writer: recovery.writer, text: text, path: url.path)
+        return Journal(writer: recovery.writer, epoch: recovery.writer.currentEpoch, text: text, path: url.path)
     }
 
     /// The document is closed: nothing of it needs to be kept.
     public func discardRecovery() {
+        recovery?.writer.discard()
         recovery.map { $0.store.remove(id: $0.id) }
         recovery = nil
     }
@@ -248,6 +252,16 @@ public final class LargeDocument {
 
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
+
+    /// The next edit starts an undo step of its own.
+    public func endGroup() { groupOpen = false }
+
+    /// Moves the caret inside text that is still being composed, without ending the undo step it belongs to.
+    public func placeWhileComposing(_ selection: LargeSelection) {
+        let open = groupOpen
+        self.selection = selection
+        groupOpen = open
+    }
 
     /// Replaces `range` with `string` and puts the caret after it. `prepareForEditing` must have been done.
     public func edit(_ range: Range<Int>, with string: String, kind: EditKind) throws {

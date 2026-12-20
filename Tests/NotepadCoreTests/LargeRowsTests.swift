@@ -149,6 +149,15 @@ import Testing
         #expect(try s(19..<reader.wordEnd(after: 19)) == "\nnext")   // over the line break
     }
 
+    @Test func columns() throws {
+        var reader = RowReader(try LargeText.make("ab\né👍x", in: scratch))
+        #expect(try reader.column(at: 2) == 3 && reader.column(at: 3) == 1 && reader.column(at: 10) == 5)
+        #expect(try reader.bytes(of: reader.row(containing: 3)) == Array("é👍x".utf8))
+        var long = RowReader(try LargeText.make([UInt8](repeating: 97, count: 1_100_000), in: scratch))
+        #expect(try long.column(at: 50_000) == 50_001)
+        #expect(try long.column(at: 1_099_000) == nil)
+    }
+
     @Test func encodesForTheFile() throws {
         let crlf = try LargeText.make("a\r\nb", in: scratch)
         #expect(crlf.encode("é\nx\r\ny\rz") == Array("é\r\nx\r\ny\r\nz".utf8))

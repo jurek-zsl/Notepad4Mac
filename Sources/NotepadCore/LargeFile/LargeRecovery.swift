@@ -99,11 +99,17 @@ public final class LargeJournalWriter: @unchecked Sendable {
     private let store: LargeRecoveryStore
     private let id: UUID
     private var written: Int
+    private let lock = NSLock()
+    private var epoch = 0
+    var currentEpoch: Int { lock.withLock { epoch } }
+    /// What was recorded up to now is not wanted any more, also what is still waiting to be written. Can be called from any thread.
+    func discard() { lock.withLock { epoch += 1; store.discardJournal(id: id) } }
 
     init(store: LargeRecoveryStore, id: UUID, written: Int) { self.store = store; self.id = id; self.written = written }
 
     /// First the added bytes, on the disk for sure, then the list that points at them: a crash in between leaves the older list, which is still true.
-    func write(_ text: LargeText, path: String) throws {
+    func write(_ text: LargeText, path: String, epoch: Int) throws {
+        guard epoch == currentEpoch else { return }
         let fd = open(store.added(id).path, O_WRONLY | O_CREAT | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw LargeFileError.io(errno) }
         defer { close(fd) }
@@ -113,6 +119,9 @@ public final class LargeJournalWriter: @unchecked Sendable {
             guard fsync(fd) == 0 else { throw LargeFileError.io(errno) }
             written = text.added.count
         }
-        try store.write(id: id, header: .init(path: path, format: text.format, addedCount: text.added.count, baseSize: text.file.size, savedAt: Date()), pieces: text.pieces)
+        try lock.withLock {
+            guard epoch == self.epoch else { return }
+            try store.write(id: id, header: .init(path: path, format: text.format, addedCount: text.added.count, baseSize: text.file.size, savedAt: Date()), pieces: text.pieces)
+        }
     }
 }

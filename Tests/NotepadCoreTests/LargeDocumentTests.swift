@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import NotepadCore
 
-@Suite struct LargeDocumentTests {
+@MainActor @Suite struct LargeDocumentTests {
     let scratch = Scratch()
     var store: LargeRecoveryStore { LargeRecoveryStore(directory: scratch.url.appendingPathComponent("Recovery")) }
 
@@ -133,6 +133,19 @@ import Testing
         #expect(try string(d) == "a b a b a")
     }
 
+    @Test func composingWithTheCaretInsideIsOneStep() throws {
+        let d = try open(scratch.file("ab"))
+        try edit(d, 1..<1, "かな", .composing)
+        d.placeWhileComposing(LargeSelection(4..<4))
+        try edit(d, 1..<7, "仮名", .composing)
+        d.endGroup()
+        try edit(d, 7..<7, "x", .typing)
+        _ = try d.undo()
+        #expect(try string(d) == "a仮名b")
+        _ = try d.undo()
+        #expect(try string(d) == "ab" && !d.canUndo)
+    }
+
     // MARK: encoding
 
     @Test func encodingIsSettledByTheWholeFile() throws {
@@ -249,6 +262,34 @@ import Testing
         try back.journal()?.write()
         back.discardRecovery()
         #expect(try FileManager.default.contentsOfDirectory(atPath: store.directory.path).isEmpty)
+    }
+
+    @Test func aJournalWrittenLateDoesNotComeBack() throws {
+        let url = scratch.file("one"), d = try open(url)
+        try edit(d, 0..<0, "x")
+        let late = try #require(d.journal())
+        try save(d, to: url)
+        try late.write()                     // was still waiting for its turn when the document was saved
+        d.abandonForTesting()
+        #expect(store.loadAll().isEmpty)
+    }
+
+    @Test func aLogThatKeepsGrowingStillGetsIndexed() throws {
+        let url = scratch.file("one\n"), d = try open(url, indexed: false)
+        let h = try FileHandle(forWritingTo: url); h.seekToEndOfFile(); h.write(Data("two\n".utf8)); try h.close()
+        #expect(try !d.reloadIfChanged())     // first what is there
+        d.waitForIndex(); try d.finishIndexing()
+        #expect(try d.reloadIfChanged())
+        #expect(try string(d) == "one\ntwo\n")
+    }
+
+    @Test func savingACopyMovesOverToIt() throws {
+        let url = scratch.file("text"), copy = scratch.url.appendingPathComponent("copy.txt"), d = try open(url)
+        try save(d, to: copy)
+        _ = try d.reloadIfChanged()
+        #expect(try d.reloadIfChanged())
+        truncate(url.path, 0)
+        #expect(try string(d) == "text" && d.url == copy)
     }
 
     @Test func damagedJournalsAreSkipped() throws {

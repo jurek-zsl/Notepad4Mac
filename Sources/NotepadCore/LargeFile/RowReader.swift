@@ -107,6 +107,20 @@ public struct RowReader {
 
     public mutating func row(before row: Row) throws -> Row? { row.start == 0 ? nil : try self.row(containing: row.start - 1) }
 
+    /// The text of a row, without its line break.
+    public mutating func bytes(of row: Row) throws -> [UInt8] {
+        try load(row.start..<row.end)
+        return Array(window[(row.start - base)..<(row.end - base)])
+    }
+
+    /// The column, counting UTF-16 units from 1 as the status bar does. nil in a line so long that counting would take time.
+    public mutating func column(at offset: Int) throws -> Int? {
+        var row = try self.row(containing: offset), start = row.start
+        while !row.startsLine, offset - start < 1_000_000, let before = try self.row(before: row) { row = before; start = row.start }
+        guard row.startsLine else { return nil }
+        return RowText(bytes: try text.bytes(in: start..<offset), encoding: text.format.encoding, style: .raw).length + 1
+    }
+
     // MARK: moving the caret
 
     private func content(_ row: Row) throws -> RowText { RowText(bytes: try text.bytes(in: row.start..<row.end), encoding: text.format.encoding, style: .raw) }
