@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 - **Large files:** files of 16 MB or more, or with a line over 200,000 bytes, open in an editor of their own that reads only what is on screen. A 1 GB log shows
   its text in 0.1 s instead of 20 s, scrolls, jumps and types without delay, is searched in 0.4 s, and takes 141 MB of memory instead of over 3 GB.
   Undo, crash recovery, word wrap, tabs, skins, links, Find, Replace All and Go To work; printing, word count, syntax colours and plugin access to
-  the text do not. Numbers, limits and what is still slow: [docs/large-files.md](docs/large-files.md).
+  the text do not. Numbers, limits and what is still slow: [docs/large-files.md](https://github.com/jurek-zsl/Notepad4Mac/blob/main/docs/large-files.md).
 - **Faster typing in files of a few megabytes:** the status bar no longer walks the text unit by unit at each key (10 MB: 63 ms to 9 ms).
 - A file that only grows, such as a log, is followed while it is open as a large file.
 - Plugins: `n4m.editor.goToLine(line)`, and `n4m.documents.current().large` for files whose text is not available to plugins.
