@@ -8,7 +8,7 @@
 
 A calm native macOS window by default (*Zen Window*), tabs when you want them, a word count, links you can open and
 lists that continue themselves. Switch to the hard-edged Windows-style frame, light and dark themes or a Winamp-style skin
-whenever you like. Native AppKit; the only third-party code is Sparkle, for updates. About 6 MB for a universal (Apple Silicon and Intel) app.
+whenever you like. Native AppKit; the only third-party code is Sparkle, for updates. About 6 MB for a universal (Apple Silicon and Intel) app, and a 2 MB download.
 
 **[Download for macOS](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)** · signed and notarized · Apple Silicon and Intel
 
@@ -31,7 +31,7 @@ scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad
 
 | | |
 |---|---|
-| **Small** | The universal `.app` (Apple Silicon and Intel, icon, six skins and the updater included) is about 6 MB; the `.dmg` download is about 3 MB. |
+| **Small** | The universal `.app` (Apple Silicon and Intel, icon, six skins and the updater included) is about 6 MB (it was 7 MB before the program was built for size); the `.dmg` download is about 2 MB. |
 | **Native** | Pure AppKit and Swift. No SwiftUI, no web view. Apple frameworks plus [Sparkle](https://sparkle-project.org), the standard macOS updater, as the one third-party package. |
 | **Crisp** | In the Windows-style frame, the frame, menus, scroll bars and caption buttons are drawn by the app on whole pixels with anti-aliasing off, so edges stay hard like the original. Text keeps normal macOS rendering. |
 | **Private** | The app makes no network connection of its own, and has no telemetry and no accounts. The one exception is the update check (Edit > *Check for Updates…*, or *Automatically Check for Updates*, which is off until you turn it on): it downloads a small feed from GitHub and sends nothing but the app and macOS versions. (A plugin can reach only the hosts it names, and only if you turned it on.) Crash-recovery text stays in a folder only you can read. |

@@ -38,7 +38,7 @@ trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
-hdiutil create -volname "Notepad4Mac" -srcfolder "$STAGE" -format UDZO -ov "$DMG" >/dev/null
+hdiutil create -volname "Notepad4Mac" -srcfolder "$STAGE" -format ULMO -ov "$DMG" >/dev/null   # LZMA: a third smaller than UDZO; macOS 10.15 and later read it
 codesign --force --timestamp --sign "$SIGNING_IDENTITY" "$DMG"
 
 echo "== notarize the disk image"

@@ -11,8 +11,11 @@ if [ "${ARCHS:-universal}" = "native" ]; then
 else
   ARCH_FLAGS=(--arch arm64 --arch x86_64)
 fi
-swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
-BIN="$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/Notepad4Mac"
+# -Osize makes the program about 15% smaller at the same speed (Scripts/bench-large.py); OPT=speed builds with -O instead.
+OPT_FLAGS=(-Xswiftc -Osize)
+[ "${OPT:-size}" = "speed" ] && OPT_FLAGS=()
+swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} ${OPT_FLAGS[@]+"${OPT_FLAGS[@]}"}
+BIN="$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} ${OPT_FLAGS[@]+"${OPT_FLAGS[@]}"} --show-bin-path)/Notepad4Mac"
 APP=build/Notepad4Mac.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -25,6 +28,8 @@ ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
 FW="$APP/Contents/Frameworks/Sparkle.framework"
 rm -rf "$FW/XPCServices" "$FW/Versions/B/XPCServices"
 rm -rf "$FW/Headers" "$FW/PrivateHeaders" "$FW/Modules" "$FW/Versions/B/Headers" "$FW/Versions/B/PrivateHeaders" "$FW/Versions/B/Modules"   # build-time only
+# The app itself is English only, so Sparkle's update dialogs are too (35 translations, 250 KB). KEEP_LOCALES=1 keeps them.
+[ -n "${KEEP_LOCALES:-}" ] || find "$FW" -type d -name '*.lproj' ! -name Base.lproj -prune -exec rm -rf {} +
 strip -x "$APP/Contents/MacOS/Notepad4Mac" 2>/dev/null   # drop local symbols (~40% smaller); signed below
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"; fi
 cp Resources/notepad4mac "$APP/Contents/Resources/notepad4mac"   # command-line launcher, see the README

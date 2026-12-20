@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1
+
+- **Smaller:** the universal app is 6.0 MB instead of 7.1 MB and the download 2.2 MB instead of 3.3 MB. The program is built with the compiler's size
+  mode (`-Osize`, 4.7 MB to 3.9 MB), the disk image uses LZMA compression, and Sparkle's 35 translations of its update dialogs are left out
+  (the app itself is English only). Speed is unchanged within measurement noise (`Scripts/bench-large.py`, 10 MB, 100 MB and 1 GB, median of 3,
+  twice per build); an in-app update was checked end to end against a local signed feed. `OPT=speed Scripts/build-app.sh` builds with `-O`;
+  `KEEP_LOCALES=1` keeps the translations.
+
 ## 1.5.0
 
 - **Large files:** files of 16 MB or more, or with a line over 200,000 bytes, open in an editor of their own that reads only what is on screen. A 1 GB log shows
