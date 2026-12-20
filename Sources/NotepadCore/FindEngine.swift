@@ -64,11 +64,9 @@ public enum FindEngine {
     public static func lineColumn(in text: String, utf16Offset: Int) -> (line: Int, column: Int) {
         var line = 1
         var lineStart = 0
-        var index = 0
-        for unit in text.utf16 {
-            if index >= utf16Offset { break }
-            index += 1
-            if unit == 10 { line += 1; lineStart = index }
+        eachUnit(of: text, upTo: utf16Offset) { unit, next in
+            if unit == 10 { line += 1; lineStart = next }
+            return true
         }
         return (line, max(utf16Offset, 0) - lineStart + 1)
     }
@@ -77,14 +75,29 @@ public enum FindEngine {
         guard line >= 1 else { return nil }
         if line == 1 { return 0 }
         var seen = 1
-        var index = 0
-        for unit in text.utf16 {
-            index += 1
+        var found: Int?
+        eachUnit(of: text, upTo: .max) { unit, next in
             if unit == 10 {
                 seen += 1
-                if seen == line { return index }
+                if seen == line { found = next; return false }
+            }
+            return true
+        }
+        return found
+    }
+
+    /// Calls `body` with each UTF-16 unit before `limit` and the offset after it, until it returns false. The text view's string is an
+    /// `NSString`, and going through `String.utf16` of one costs a call per unit, on every key typed; this takes thousands at a time.
+    private static func eachUnit(of text: String, upTo limit: Int, _ body: (unichar, Int) -> Bool) {
+        let ns = text as NSString, end = min(max(0, limit), ns.length)
+        withUnsafeTemporaryAllocation(of: unichar.self, capacity: 8192) { buffer in
+            var at = 0
+            while at < end {
+                let n = min(buffer.count, end - at)
+                ns.getCharacters(buffer.baseAddress!, range: NSRange(location: at, length: n))
+                for i in 0..<n where !body(buffer[i], at + i + 1) { return }
+                at += n
             }
         }
-        return nil
     }
 }

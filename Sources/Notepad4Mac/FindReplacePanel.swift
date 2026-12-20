@@ -112,7 +112,9 @@ final class FindReplacePanel: NSPanel {
 
     func present(replace: Bool) {
         let s = SearchSession.shared
-        if let c = ActionRouter.shared.activeController, let editor = Optional(c.editor) {
+        if let large = ActionRouter.shared.activeController?.editor.large {
+            if let selected = large.shortSelection { s.query = selected }
+        } else if let c = ActionRouter.shared.activeController, let editor = Optional(c.editor) {
             let sel = editor.textView.selectedRange()
             if sel.length > 0, sel.length < 200, !(editor.text as NSString).substring(with: sel).contains("\n") {
                 s.query = (editor.text as NSString).substring(with: sel)
@@ -173,6 +175,10 @@ extension NotepadWindowController {
         guard !s.query.isEmpty else { FindReplacePanel.shared.present(replace: false); return }
         var options = s.options
         if let backwards { options.backwards = backwards }
+        if let large = editor.large {
+            if large.find(s.query, options: options) == false { alert("Cannot find \"\(s.query)\"") }
+            return
+        }
         let tv = editor.textView
         let sel = tv.selectedRange()
         let from = options.backwards ? sel.location : NSMaxRange(sel)
@@ -189,6 +195,13 @@ extension NotepadWindowController {
     func replaceCurrent() {
         let s = SearchSession.shared
         guard !s.query.isEmpty else { return }
+        if let large = editor.large {
+            large.replaceSelection(s.query, with: s.replacement, matchCase: s.options.matchCase)
+            var forward = s.options
+            forward.backwards = false
+            if large.find(s.query, options: forward) == false { alert("Cannot find \"\(s.query)\"") }
+            return
+        }
         let tv = editor.textView
         let sel = tv.selectedRange()
         if FindEngine.selectionMatches(s.query, in: tv.string, range: sel, matchCase: s.options.matchCase),
@@ -212,6 +225,11 @@ extension NotepadWindowController {
     func replaceAll() {
         let s = SearchSession.shared
         guard !s.query.isEmpty else { return }
+        if let large = editor.large {
+            guard let count = large.replaceAll(s.query, with: s.replacement, matchCase: s.options.matchCase) else { return }
+            alert(count == 0 ? "Cannot find \"\(s.query)\"" : "Replaced \(count) occurrence\(count == 1 ? "" : "s").")
+            return
+        }
         let tv = editor.textView
         let result = FindEngine.replaceAll(s.query, with: s.replacement, in: tv.string, matchCase: s.options.matchCase)
         guard result.count > 0 else { alert("Cannot find \"\(s.query)\""); return }
@@ -225,6 +243,7 @@ extension NotepadWindowController {
     }
 
     func insertTimeDate() {
+        if let large = editor.large { large.edit(large.document.selection.range, with: Self.timeDateStamp(), kind: .other); return }
         editor.textView.insertText(Self.timeDateStamp(), replacementRange: editor.textView.selectedRange())
     }
 
@@ -258,6 +277,14 @@ extension NotepadWindowController {
         a.addButton(withTitle: "Cancel")
         a.window.initialFirstResponder = field
         guard a.runModal() == .alertFirstButtonReturn else { return }
+        if let large = editor.large {
+            guard let line = Int(field.stringValue.trimmingCharacters(in: .whitespaces)), line >= 1, large.goTo(line: line) else {
+                alert("The line number is beyond the total number of lines")
+                return
+            }
+            window?.makeFirstResponder(large.textView)
+            return
+        }
         let tv = editor.textView
         guard let line = Int(field.stringValue.trimmingCharacters(in: .whitespaces)), line >= 1,
               let offset = FindEngine.utf16Offset(ofLine: line, in: tv.string) else {

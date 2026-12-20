@@ -44,7 +44,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     /// The selected document (a blank stand-in once the last one has been closed and the window is going away).
     var doc: TabItem { tabs.tabs.first { $0.id == tabs.selectedID } ?? tabs.tabs.first ?? TabItem() }
     /// An untitled, unmodified, empty document that opening a file may replace.
-    var isPristine: Bool { tabs.tabs.count == 1 && doc.url == nil && !doc.isDirty && editor.text.isEmpty }
+    var isPristine: Bool { tabs.tabs.count == 1 && doc.url == nil && !doc.isDirty && editor.large == nil && editor.text.isEmpty }
 
     // Per-window view settings.
     private(set) var wordWrap = false
@@ -171,6 +171,24 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         return editor
     }
 
+    /// Puts a large file into `editor` and on screen.
+    private func show(_ document: LargeDocument, in editor: EditorViewController) {
+        let tabID = editor.tabID, large = editor.show(document)
+        large.onSelectionChange = { [weak self] in if self?.doc.id == tabID { self?.refreshStatusBar() } }
+        large.onMessage = { [weak self] in self?.statusBar.flash($0) }
+        large.onTextChange = { [weak self] in
+            guard let self else { return }
+            if self.tabs.tabs.first(where: { $0.id == tabID })?.isDirty == false {
+                self.tabs.update(tabID) { $0.isDirty = true }
+                self.refreshTitle()
+            }
+            self.scheduleRecoverySnapshot()
+        }
+        large.textView.onFileDrop = { [weak self] urls in self?.documentIO.open(urls: urls) }
+        mount(editor)
+        window?.makeFirstResponder(editor.focusView)
+    }
+
     // MARK: document events for plugins
 
     private var changeBatch = ChangeBatch()
@@ -224,13 +242,19 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     /// At most one snapshot every couple of seconds while the document has unsaved changes, so typing never waits on the disk.
     func scheduleRecoverySnapshot() {
         guard recoveryTimer == nil else { return }
-        recoveryTimer = Timer.scheduledTimer(withTimeInterval: Self.recoveryDelay, repeats: false) { [weak self] _ in self?.writeRecoverySnapshot() }
+        // After replacing hundreds of thousands of places the list to write is long: do that less often.
+        let many = editor.large.map { $0.document.text.pieces.count > 100_000 } ?? false
+        recoveryTimer = Timer.scheduledTimer(withTimeInterval: Self.recoveryDelay * (many ? 5 : 1), repeats: false) { [weak self] _ in self?.writeRecoverySnapshot() }
     }
 
     func writeRecoverySnapshot() {
         recoveryTimer?.invalidate()
         recoveryTimer = nil
         for tab in tabs.tabs where tab.isDirty {
+            if let large = editors[tab.id]?.large {
+                if let journal = large.document.journal() { Self.recoveryQueue.async { try? journal.write() } }
+                continue
+            }
             guard let editor = editors[tab.id], editor.textView.textStorage?.length ?? 0 <= RecoveryStore.maxTextBytes else { continue }
             let text = editor.text
             guard RecoveryStore.canSnapshot(text) else { continue }
@@ -247,6 +271,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func discardRecovery(for tab: UUID) {
+        editors[tab]?.large?.document.discardRecovery()
         guard let id = recoveryIDs.removeValue(forKey: tab) else { return }
         Self.recoveryQueue.async { Self.recovery.remove(id: id) }
     }
@@ -259,6 +284,14 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         recoveryIDs[doc.id] = snapshot.id
         editor.load(snapshot.text)
         tabs.update(doc.id) { $0.url = snapshot.path.map { URL(fileURLWithPath: $0) }; $0.format = snapshot.format; $0.isDirty = true }
+        refreshTitle()
+        refreshStatusBar()
+    }
+
+    /// The same for a large file.
+    func restore(_ document: LargeDocument) {
+        show(document, in: editor)
+        tabs.update(doc.id) { $0.url = document.url; $0.format = document.text.format.textFormat; $0.isDirty = true }
         refreshTitle()
         refreshStatusBar()
     }
@@ -291,18 +324,19 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         ])
         editor.apply(wordWrap: wordWrap, zoomPercent: zoomPercent, font: editorFont)
         refreshStatusBar()
-        window?.makeFirstResponder(editor.textView)
+        window?.makeFirstResponder(editor.focusView)
     }
 
     /// Shows `editor` in the middle and nothing else there.
     private func mount(_ editor: EditorViewController) {
-        guard editor.view.superview !== editorHost else { return }
+        let view = editor.contentView
+        guard view.superview !== editorHost else { return }
         editorHost.subviews.forEach { $0.removeFromSuperview() }
-        editorHost.addSubview(editor.view)
-        editor.view.translatesAutoresizingMaskIntoConstraints = false
+        editorHost.addSubview(view)
+        view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            editor.view.topAnchor.constraint(equalTo: editorHost.topAnchor), editor.view.bottomAnchor.constraint(equalTo: editorHost.bottomAnchor),
-            editor.view.leadingAnchor.constraint(equalTo: editorHost.leadingAnchor), editor.view.trailingAnchor.constraint(equalTo: editorHost.trailingAnchor),
+            view.topAnchor.constraint(equalTo: editorHost.topAnchor), view.bottomAnchor.constraint(equalTo: editorHost.bottomAnchor),
+            view.leadingAnchor.constraint(equalTo: editorHost.leadingAnchor), view.trailingAnchor.constraint(equalTo: editorHost.trailingAnchor),
         ])
     }
 
@@ -319,7 +353,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         mount(editor)
         refreshTitle()
         refreshStatusBar()
-        window?.makeFirstResponder(editor.textView)
+        window?.makeFirstResponder(editor.focusView)
         if activate { emitDocumentEvent("activate") }
     }
 
@@ -373,13 +407,21 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     /// Opens a decoded file as a tab of this window (or just selects it when it is already open here).
     func openAsTab(_ decoded: DecodedText, from url: URL) {
-        switch tabs.open(url: url, format: decoded.format) {
+        openAsTab(url, format: decoded.format) { load(decoded, from: url) }
+    }
+
+    func openAsTab(_ document: LargeDocument) {
+        openAsTab(document.url, format: document.text.format.textFormat) { load(document) }
+    }
+
+    private func openAsTab(_ url: URL, format: TextFormat, _ load: () -> Void) {
+        switch tabs.open(url: url, format: format) {
         case .selectedExisting:
             showSelectedTab()
         case .reusedEmpty, .created:
+            load()
             mount(editor)
-            window?.makeFirstResponder(editor.textView)
-            load(decoded, from: url)
+            window?.makeFirstResponder(editor.focusView)
         }
     }
 
@@ -394,11 +436,11 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         for tab in tabs.tabs where tab.id != tabs.selectedID {
-            let text = editors[tab.id]?.text ?? ""
+            let large = editors[tab.id]?.large?.document, text = large == nil ? editors[tab.id]?.text ?? "" : ""
             let recovery = recoveryIDs.removeValue(forKey: tab.id)
             editors[tab.id] = nil
             _ = tabs.close(tab.id)
-            (NSApp.delegate as? AppDelegate)?.newWindow().adopt(tab, text: text, recoveryID: recovery)
+            (NSApp.delegate as? AppDelegate)?.newWindow().adopt(tab, text: text, large: large, recoveryID: recovery)
         }
         tabsEnabled = false
         tabStrip.isHidden = true
@@ -406,8 +448,8 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Takes over a document that was one of another window's tabs: its text, file, format and unsaved state.
-    private func adopt(_ tab: TabItem, text: String, recoveryID recovery: UUID?) {
-        editor.load(text)
+    private func adopt(_ tab: TabItem, text: String, large: LargeDocument?, recoveryID recovery: UUID?) {
+        if let large { show(large, in: editor) } else { editor.load(text) }
         tabs.update(doc.id) { $0.url = tab.url; $0.format = tab.format; $0.isDirty = tab.isDirty }
         if let recovery { recoveryIDs[doc.id] = recovery }
         refreshTitle()
@@ -426,8 +468,18 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         emitDocumentEvent("open")
     }
 
+    func load(_ document: LargeDocument) {
+        show(document, in: editor)
+        NSDocumentController.shared.noteNewRecentDocumentURL(document.url)
+        tabs.update(doc.id) { $0.url = document.url; $0.format = document.text.format.textFormat; $0.isDirty = false }
+        refreshTitle()
+        refreshStatusBar()
+        emitDocumentEvent("open")
+    }
+
     /// File > Print…: the whole text, wrapped to the page, in the editor's font at 100% zoom.
     func printDocument() {
+        guard editor.large == nil else { return }       // the menu item is greyed out
         Printing.print(text: editor.text, font: editorFont, jobTitle: doc.title, window: window)
     }
 
@@ -499,11 +551,16 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     func refreshStatusBar() {
         guard statusBarVisible else { return }
         pushStatus()
-        scheduleWordCount()
+        if editor.large == nil { scheduleWordCount() }
     }
 
     private func pushStatus() {
         let tab = doc
+        if let large = editor.large {
+            let s = large.status
+            statusBar.update(position: s.position, words: s.size, zoomPercent: zoomPercent, lineEnding: s.lineEnding, encoding: s.encoding)
+            return
+        }
         let (line, column) = FindEngine.lineColumn(in: editor.text, utf16Offset: editor.textView.selectedRange().location)
         statusBar.update(line: line, column: column, words: wordLabel, zoomPercent: zoomPercent,
                          lineEnding: tab.format.lineEnding, encoding: tab.format.encoding)
@@ -525,7 +582,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
     private func recountWords() {
         wordCountTimer = nil
-        guard statusBarVisible else { return }
+        guard statusBarVisible, editor.large == nil else { return }
         let textView = editor.textView
         let selection = textView.selectedRange()
         wordCountGeneration += 1

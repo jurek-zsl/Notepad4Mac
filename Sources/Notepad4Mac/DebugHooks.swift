@@ -12,6 +12,7 @@ import NotepadCore
 ///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
 ///   NOTEPAD_TYPEKEYS=text                 like NOTEPAD_TYPE but one key at a time (a line break is Return, \u{8} is Backspace)
 ///   NOTEPAD_OPEN=/a.txt:/b.txt            open files (colon-separated) the way File > Open does (so .LOG stamping and recents apply)
+///   NOTEPAD_LARGE=<bytes>                 open files from this size on in the large-file editor (default 16,000,000)
 ///   NOTEPAD_BENCH=/out.txt                with NOTEPAD_OPEN: time opening, scrolling, finding, typing and saving that file (see Benchmark.swift)
 ///   NOTEPAD_COMMANDS=1.5=id,2=id2         run plugin commands this many seconds after launch (id may be followed by :arg text)
 ///   NOTEPAD_SELECT=<seconds>:<start>:<end> select a range in the first window after a delay
@@ -62,12 +63,12 @@ enum DebugHooks {
         }
         if let typed = env["NOTEPAD_TYPE"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                controller.currentEditor?.textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+                (controller.currentEditor?.focusView as? NSTextInputClient)?.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
             }
         }
         if let keys = env["NOTEPAD_TYPEKEYS"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                guard let tv = controller.currentEditor?.textView else { return }
+                guard let tv = controller.currentEditor?.focusView as? NSView & NSTextInputClient else { return }
                 for ch in keys {
                     switch ch {
                     case "\n": tv.insertNewline(nil)
@@ -110,7 +111,8 @@ enum DebugHooks {
         }
         if let path = env["NOTEPAD_DUMP"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + (env["NOTEPAD_DUMPDELAY"].flatMap(Double.init) ?? 1.2)) {
-                let line = "\(controller.doc.title) | dirty=\(controller.doc.isDirty) | \(controller.editor.text)"
+                let text = controller.editor.large.map { (try? $0.document.text.string(in: 0..<min(1000, $0.document.text.count))) ?? "" } ?? controller.editor.text
+                let line = "\(controller.doc.title) | dirty=\(controller.doc.isDirty) | \(text)"
                 try? line.write(toFile: path, atomically: true, encoding: .utf8)
                 exit(0)
             }

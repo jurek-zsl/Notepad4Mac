@@ -36,13 +36,18 @@ final class StatusBarView: ThemedView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func update(line: Int, column: Int, words: String, zoomPercent: Int, lineEnding: LineEnding, encoding: TextEncoding) {
+        update(position: "Ln \(line), Col \(column)", words: words, zoomPercent: zoomPercent, lineEnding: lineEnding.displayName, encoding: encoding.displayName)
+    }
+
+    func update(position: String, words: String, zoomPercent: Int, lineEnding: String, encoding: String) {
+        let positionWidth = max(130, ceil((position as NSString).size(withAttributes: [.font: SkinFont.interface()]).width) + 24)
         let wordsWidth = max(90, ceil((words as NSString).size(withAttributes: [.font: SkinFont.interface()]).width) + 24)
         fields = [
-            ("Ln \(line), Col \(column)", 130),
+            (position, positionWidth),
             (words, wordsWidth),
             ("\(zoomPercent)%", 56),
-            (lineEnding.displayName, 118),
-            (encoding.displayName, 120),
+            (lineEnding, 118),
+            (encoding, 120),
         ]
         needsDisplay = true
     }
