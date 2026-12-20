@@ -1,8 +1,11 @@
 cask "notepad4mac" do
-  version "1.5.1"
-  sha256 "ca93d2a43a0aa99fc1661c32918805aaf2cd098dc32f9bb12c4881cf603f2982"
+  arch arm: "arm64", intel: "x86_64"
 
-  url "https://github.com/jurek-zsl/Notepad4Mac/releases/download/v#{version}/Notepad4Mac-#{version}.dmg"
+  version "1.5.2"
+  sha256 arm:   "3ec36ec525154eaa26c628051b5756fca4056cf093d848bc200751728b479ef2",
+         intel: "9387f48853760fea3521bb41fde77502873674ddbc2cab9a4119e98327990948"
+
+  url "https://github.com/jurek-zsl/Notepad4Mac/releases/download/v#{version}/Notepad4Mac-#{version}-#{arch}.dmg"
   name "Notepad4Mac"
   desc "Tiny, fast Notepad-style text editor with skins"
   homepage "https://github.com/jurek-zsl/Notepad4Mac"
