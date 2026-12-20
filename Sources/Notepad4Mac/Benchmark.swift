@@ -80,6 +80,9 @@ final class Benchmark {
     @MainActor private func run(_ c: NotepadWindowController) async {
         let surface = c.editor.benchSurface
         let env = ProcessInfo.processInfo.environment
+        // AppKit does less for a window nobody can see, so a run only compares with runs that say the same here.
+        write("app_active", NSApp.isActive ? 1 : 0)
+        write("window_visible", c.window?.occlusionState.contains(.visible) == true ? 1 : 0)
         func timed(_ name: String, _ body: () async -> Void) async {
             let start = Self.now()
             await body()

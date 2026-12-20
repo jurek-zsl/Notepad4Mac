@@ -13,25 +13,27 @@ Sublime Text. Small files keep the editor they have today, with every feature.
 
 | File | First text | Scroll step (p50) | Jump to middle | Key press (p50) | Find near the end | Go to line | Memory |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 MB | 135 | 13 | 39 | 20 | 59 | 106 | 89 MB |
-| 5 MB | 190 | 29 | 76 | 45 | 193 | 225 | 108 MB |
-| 10 MB | 307 | 58 | 365 | 89 | 402 | 491 | 145 MB |
-| 50 MB | 1,058 | 261 | 888 | 426 | 2,081 | 2,083 | 296 MB |
-| 100 MB | 1,986 | 514 | 1,729 | 858 | 4,094 | 4,018 | 552 MB |
-| 500 MB | 9,835 | (111)¹ | 4,955 | 2,966 | 9,230 | 11,355 | 2.4 GB |
-| 1 GB | 19,893 | (223)¹ | 10,040 | not reached | 18,551 | 22,193 | 3.8 GB |
+| 10 MB | 290 | 6 | 103 | 63 | 193 | 236 | 140 MB |
+| 20 MB | 470 | 8 | 205 | 123 | 384 | 463 | 206 MB |
+| 50 MB | 1,085 | 13 | 490 | 301 | 937 | 1,136 | 302 MB |
+| 100 MB | 1,981 | 24 | 958 | 596 | 1,850 | 2,237 | 541 MB |
+| 500 MB | 9,759 | 113 | 5,089 | 2,948 | 9,244 | 11,445 | over 2.4 GB |
+| 1 GB | 19,893 | 223 | 10,040 | not reached in 90 s | 18,551 | 22,193 | over 3.8 GB |
+| 2 MB, one line | **45,915** | not reached in 60 s | | | | | |
 
-¹ Not comparable: each sweep stops after 5 s, so these runs laid out far fewer lines. 500 MB and 1 GB were killed at 90 s.
+A first series gave scroll steps 5 to 20 times slower for 2 to 100 MB (514 ms at 100 MB). It did not repeat and its cause is unknown, so the repeatable,
+faster series is what counts here.
 
 Where the time goes (from `sample`):
 
 - **Opening** is linear: the file is read whole, decoded to a `String`, copied for line endings, copied into `NSTextStorage`.
-- **Scrolling** costs 5 ms per MB. `NSLayoutManager _recalculateUsageForTextContainerAtIndex:` unions the rectangle of every laid-out
-  line fragment on every layout change. That is inside TextKit 1; no setting of ours avoids it.
-- **Typing** costs 8 ms per MB, nearly all of it ours: `pushStatus()` walks the text from the top for "Ln, Col" at every caret move.
+- **Scrolling and jumping** make `NSLayoutManager _recalculateUsageForTextContainerAtIndex:` union the rectangle of every laid-out line fragment.
+  That is inside TextKit 1; no setting of ours avoids it.
+- **Typing** costs 6 ms per MB, nearly all of it ours: `pushStatus()` walks the text from the top for "Ln, Col" at every caret move.
+- **One very long line** is far worse than size: TextKit lays it out in quadratic time.
 
-So tuning cannot get there: opening and scrolling are linear by construction. Sublime Text is not installed on the test machine, so
-there is no side-by-side number; "same league" here means the targets below.
+So typing can be fixed, but opening, jumping and memory are linear by construction. Sublime Text is not installed on the test machine, so there is
+no side-by-side number; "same league" here means the targets below.
 
 ## Targets
 
@@ -61,9 +63,9 @@ under 50 ms; line numbers known for the whole file within 2 s; a search of the w
 
 ### When it applies
 
-`LargeFilePolicy`: a regular file of 8 MB or more, or one of 1 MB or more whose first megabyte has a line over 64 KB (TextKit also stalls on
-very long lines). Everything else opens exactly as before. 8 MB is where a scroll step takes about 40 ms today; going lower
-would take syntax colours and plugins away from files that are still usable. `NOTEPAD_LARGE=<bytes>` overrides it for tests.
+`LargeFilePolicy`: a regular file of 16 MB or more, or one of any size whose first megabyte has a line over 200,000 bytes. Everything else opens
+exactly as before. At 16 MB the normal editor still opens in 0.4 s, and once the status bar is fixed it types quickly, so going lower would take syntax
+colours and plugins away for little. `NOTEPAD_LARGE=<bytes>` overrides it for tests.
 
 ### Reading: `pread`, not `mmap`
 
@@ -85,62 +87,99 @@ below the covered part are not shown; nothing else waits for it.
 
 ### Rows: the unit of layout
 
-A row is a line, or a part of one: a line longer than 16 KB is also cut at 16 KB multiples of the document offset, when the 16 KB before
-the multiple have no line break. That needs no state and bounds every scan and every layout to 32 KB, even in a file with no line breaks.
-The cut is moved back so that it never splits a UTF-8 sequence or a CRLF. Only display is affected, never the text or its line numbers.
+A row is a line, or a part of one. A long line is also cut at a multiple of 8 KB of the document offset when the 8 KB before the multiple have no line
+break and the line goes on after it. That needs no state and bounds every scan and layout to 16 KB, even in a file with no line breaks. A cut moves back by
+up to 3 bytes to the start of a UTF-8 sequence. Lines up to 8 KB are never cut. Only display is affected, never the text or its line numbers.
 
 ### View: `LargeTextView`
 
 - The scroll position is (row start, points into that row), not a y coordinate, so there is no document height to compute
   and no precision limit. The scrollbar shows the byte position.
-- Core Text lines, cached per row. Word wrap works (line breaks inside a row). Long rows draw only the visible glyphs.
-- Keyboard, mouse, drag selection with autoscroll, clipboard, undo, `NSTextInputClient` for input methods.
+- Core Text lines, cached per row. Word wrap works: Core Text says where the width is reached and our own scan steps back to a space
+  (`CTTypesetterSuggestLineBreak` took up to 74 ms for such a row). Long rows draw only the visible glyphs.
+- Keyboard, mouse, drag selection with autoscroll, clipboard, undo.
+- `NSTextInputClient` for input methods sees the row with the caret as its whole text, in UTF-16 units; byte offsets never leave the app.
+- Basic accessibility: a text area whose value is the visible text.
 - Theme colours, font, zoom, line numbers and the current-line option come from the same settings as the normal editor.
 - NUL and other control bytes show as control pictures, invalid UTF-8 as U+FFFD. Neither is changed on disk.
 
 `EditorViewController` keeps its text view and gains `large: LargeEditor?`. When it is set, that is what is shown, and every caller that reads
-or changes text asks it first.
+or changes text asks it first. Reading `text` of a large document is a programming error (an assertion), and the classic save path refuses one. Moving a document
+to another window moves the `LargeDocument` object.
 
 ### Long operations
 
 Find, Replace All, Go To (while indexing) and Save call one helper, `ModalProgress.run`: work runs on a background queue; if it takes over a
 quarter of a second a small panel with a progress bar and Cancel appears. Callers stay synchronous, as the save and close flows need.
+The result is polled by a timer in the common run loop modes, not sent to the main queue: menu actions run inside a main queue block, where a nested
+modal loop never gets main queue work.
 
 - **Find** matches bytes. Case-insensitive search folds single characters (é and É), not ß and SS. A `\n` in the query means the file's
-  own line break. Searched in parallel chunks, the nearest match wins.
-- **Replace All** is one undo step and adds pieces, not text. Above 2,000,000 matches it refuses and says so.
+  own line break. Searched in parallel chunks, the nearest match wins; overlapping candidates are resolved in one serial pass.
+- **Replace All** is one undo step and adds pieces, not text. Above 500,000 matches it refuses and says so
+  (a million pieces is where an edit starts to cost milliseconds).
 - **Save** streams to a temporary file beside the target and renames it, as atomically as today, after checking free space. Permissions and
   extended attributes are kept. Symbolic links are followed and read-only files refused, as today. Cancel or an error leaves the file untouched.
 
 ### The file changing while it is open
 
-- Not edited: when the file settles after a change, it is reloaded in place with the scroll position kept.
-- First edit: the app takes an APFS clone of the file (instant, no extra space) next to the crash-recovery data and reads from that, so
-  nothing another program does can alter what the pieces point to. If the file had changed since it was opened, it is reloaded first.
-- No clone possible (another volume, another file system): the original stays the source. If it is then changed **in place**, saving is
-  refused with an explanation, because pieces would copy the wrong bytes. (Replacing the file is harmless: the old one stays open.)
-- Saving over a file that changed since it was opened asks first.
+- **Not edited:** reloaded in place with the scroll position kept, once the file has settled. A file that only grew (a log being written) is picked up at once, and
+  only the new part is indexed.
+- **First edit:** the app takes an APFS clone of the open file (instant, no extra space) into the crash-recovery folder and reads from that, so nothing
+  another program does can alter what the pieces point to. Where a clone is impossible (another volume or file system) it makes a full copy, with progress.
+  If there is no room for one, the edit is refused and says why. The file's stamp is checked before and after; if it changed since it was opened, the file is
+  reloaded and that edit is dropped.
+- **Saving** never touches the clone, so undo works across saves; the document takes the saved file's new stamp, so its own save is not seen as an outside change.
+  Saving over a file that something else changed asks first.
 
 ### Crash recovery
 
-An edited large file with a clone keeps a journal: the piece list, the added bytes (appended, never rewritten) and the clone. It is written at
-most every two seconds, off the main thread, and restored at launch like other unsaved documents. Without a clone there is no journal.
+An edited large file keeps a journal beside its clone: the added bytes (only ever appended) and the piece list. The added bytes are written and synced first, then the
+piece list replaces the old one atomically, so a crash between the two leaves the older journal valid; a list that points past the added bytes is rejected.
+Written at most every two seconds (ten when there are many pieces), off the main thread. Saving deletes the journal; the clone lives until the document is closed. Clones left
+without a journal are deleted at launch unless another running copy of the app has them locked.
 
 ### Encodings
 
 | File | Large mode |
 | --- | --- |
 | UTF-8, with or without BOM | Yes. Invalid bytes are shown as U+FFFD and kept. |
-| Windows-1252, Mac OS Roman | Yes. Decided from the first megabyte, corrected when the index has seen the whole file. Typing a character the encoding lacks is refused with a message. |
+| Windows-1252, Mac OS Roman | Yes. Typing a character the encoding lacks is refused with a message. |
 | UTF-16 | No. Opens in the normal editor, slowly, as today. |
+
+UTF-8 or not is decided from the first megabyte and again when the index has seen the whole file: not UTF-8 when it has more invalid sequences than valid multi-byte ones.
+The first non-ASCII character typed waits for the index; after that the encoding no longer changes.
 
 Line endings: LF, CRLF and (when a file has no LF at all) CR. Return types what the file uses. A lone CR in an LF file is shown as a control picture.
 
 ### Limits
 
-There is no size above which a large file becomes read-only: the cost of an edit depends on the number of edits, not on the file. Saving needs
+The old contents of a saved file stay on disk until the document is closed. There is no size above which a large file becomes read-only: the cost of an edit depends on the number of edits, not on the file. Saving needs
 free space for a second copy. Copying is limited to 256 MB at a time.
 
 ## Audit
 
-(Filled in after the review.)
+A fresh reviewer attacked the first version of this design and its plan before any product code was written, with small experiments. What it found and what changed:
+
+| # | Finding | Change |
+| --- | --- | --- |
+| 1 | Blocker: a progress panel fed through the main queue hangs when started from the in-window menu, which already runs inside a main queue block | Polled by a timer in the common modes; tested from inside such a block |
+| 2 | Blocker: saving deleted the clone, so edits after the first save had no crash recovery | Saving deletes only the journal |
+| 3 | Blocker: turning tabs off moved documents as `editor.text`, empty for a large file, and the next save would have written an empty file | The document object moves; `text` asserts; the classic save path refuses |
+| 4 | Blocker: changing the encoding after indexing garbled characters already typed, and the rule was undefined | Rule defined; the first non-ASCII edit waits for the index and freezes it |
+| 5 | Replace All at 2,000,000 matches: about 105 s of line counting, over 160 MB, slow keys | One sequential pass, smaller pieces, limit 500,000, binary journal |
+| 6 | Line numbers could stay unknown for good after an undo or Replace All around the end of indexing | Unknown counts are filled whenever pieces are put back |
+| 7 | Byte offsets given to input methods as UTF-16 ranges | The caret's row is exposed in UTF-16 |
+| 8 | `CTTypesetterSuggestLineBreak` takes 16 to 74 ms for one long row | Cluster break plus our own scan for a space |
+| 9 | The row rule gave phantom empty rows and wrong rows near a cut that moved back | Rule restated and tested at those places |
+| 10 | The app's own save looked like an outside change; the first edit after a reload used an old offset; growing logs never reloaded | Own stamp, edit dropped, appended part indexed alone |
+| 11 | Without a clone, an in-place change left edits that could not be saved anywhere | A full copy instead; "save refused" is gone |
+| 12 | Locked files left clones that cannot be deleted; orphans after a crash; write order unstated | Flags cleared, clean-up at launch with a lock check, order stated |
+| 13 | Chunked Replace All miscounted queries that overlap themselves (`aa`) | Serial pass over all candidates |
+| 14 | CR or LF was decided from the first megabyte | Reopened with LF if one turns up and nothing was edited |
+| 15 | One byte undefined in Windows-1252 blanked its row | Own byte table |
+| 16 | The large view must be mounted as a subview, and first-responder callers were missing from the plan | Added to the plan |
+| 17 | 50 rows of 16 KB of emoji take 930 ms | Grid halved to 8 KB; still slow for such files, listed as a limit |
+| 18 | No accessibility | Basic support |
+
+It also named seven planned tests that a broken implementation would pass; those are strengthened in the plan.
