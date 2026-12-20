@@ -30,7 +30,7 @@ final class LargeTextView: NSView {
 
     private var reader: RowReader?
     /// Layouts by the bytes of the row: those on screen, and those that were a moment ago.
-    private var layouts: [[UInt8]: RowLayout] = [:], olderLayouts: [[UInt8]: RowLayout] = [:]
+    private var layouts: [[UInt8]: RowLayout] = [:], olderLayouts: [[UInt8]: RowLayout] = [:], layoutBytes = 0
     private var style = RowLayout.Style(font: .systemFont(ofSize: 12), encoding: .utf8, wrapWidth: nil)
     private var end: (version: Int, size: NSSize, gutter: CGFloat, top: (offset: Int, y: CGFloat))?
 
@@ -106,6 +106,7 @@ final class LargeTextView: NSView {
         if let known = layouts[bytes] { return known }
         let made = olderLayouts[bytes] ?? RowLayout(bytes: bytes, style: style)
         layouts[bytes] = made
+        layoutBytes += bytes.count
         return made
     }
 
@@ -121,7 +122,7 @@ final class LargeTextView: NSView {
         let wanted = RowLayout.Style(font: font, encoding: document.text.format.encoding, wrapWidth: wraps ? textWidth : nil)
         if wanted != style { style = wanted; layouts = [:]; olderLayouts = [:]; end = nil }
         guard bounds.height > 0, bounds.width > 0 else { return }
-        if layouts.count > 400 { olderLayouts = layouts; layouts = [:] }
+        if layouts.count > 400 || layoutBytes > 400_000 { olderLayouts = layouts; layouts = [:]; layoutBytes = 0 }        // laid out, a byte takes about 60
         read { reader in
             try settleTop(&reader)
             if try !place(&reader), top.offset > 0 || top.y > 0 {

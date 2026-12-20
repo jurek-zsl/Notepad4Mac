@@ -43,8 +43,8 @@ under 50 ms; line numbers known for the whole file within 2 s; a search of the w
 ## Non-goals
 
 - Vertical text, rendering of invisible characters, Unicode normalization.
-- In large mode: syntax colours, plugin text APIs and decorations, bracket matching, clickable links, list continuation, auto indent,
-  word count, printing, skin backdrop pictures, changing encoding or line endings on save.
+- In large mode: syntax colours, plugin text APIs and decorations, bracket matching, list continuation, auto indent,
+  word count, printing, changing encoding or line endings on save.
 - UTF-16 in large mode (see Encodings). Regular expressions. Hex view.
 
 ## Approaches
@@ -183,3 +183,15 @@ A fresh reviewer attacked the first version of this design and its plan before a
 | 18 | No accessibility | Basic support |
 
 It also named seven planned tests that a broken implementation would pass; those are strengthened in the plan.
+
+## Result and deviations
+
+Every target above is met for a 1 GB log; the numbers are in `docs/large-files.md`. What differs from the plan:
+
+- Clickable links and skin pictures were non-goals but cost little once rows were cached, so large files have them.
+- Plugins got one call that works on large files, `n4m.editor.goToLine`, because NoteCode's Go to Line depended on the whole text.
+- A row's width is measured with `CTLineGetTypographicBounds`. Asking for the place of its last character walks all carets, 10 ms for an 8 KB row, which made typing in a
+  giant line take 212 ms per key. The row cache is limited by bytes as well as by count.
+- Progress of the index reaches the main thread ten times a second, not once per batch: that had delayed the first idle moment of a 1 GB file by half a second.
+- The caret and selection rules were checked by running the same random keys in both editors (`NOTEPAD_DO`). The text always matched. A few selections differ where the ordinary
+  text view itself is odd, for example Shift-Down making a selection smaller right after Shift-End.

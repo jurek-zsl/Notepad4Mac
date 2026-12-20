@@ -42,7 +42,7 @@ final class RowLayout {
         }
         if let wrap = style.wrapWidth, text.length > 0 { breakLines(wrap) } else {
             lines = [Line(start: 0, end: text.length, width: 0)]
-            lines[0].width = x(of: text.length, in: 0)
+            lines[0].width = measure(0)
         }
     }
 
@@ -67,9 +67,16 @@ final class RowLayout {
                 }
             }
             lines.append(Line(start: start, end: end, width: 0))
-            lines[lines.count - 1].width = min(width, x(of: end, in: lines.count - 1))
+            lines[lines.count - 1].width = min(width, measure(lines.count - 1))
             start = end
         }
+    }
+
+    /// Asking for the place of the last character instead would walk through all of them: 10 ms for 8,000.
+    private func measure(_ i: Int) -> CGFloat {
+        let l = lines[i]
+        if let advance { return CGFloat(l.end - l.start) * advance }
+        return l.end > l.start ? CGFloat(CTLineGetTypographicBounds(line(i), nil, nil, nil)) : 0
     }
 
     private func line(_ i: Int) -> CTLine {
