@@ -87,6 +87,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let target = controllers.first { $0.isPristine } ?? newWindow()
             target.restore(snapshot)
         }
+        for journal in LargeEditor.recovery.loadAll() {
+            guard let document = try? LargeDocument(restoring: journal, in: LargeEditor.recovery) else { continue }
+            (controllers.first { $0.isPristine } ?? newWindow()).restore(document)
+        }
+        DispatchQueue.global(qos: .utility).async { LargeEditor.recovery.removeOrphans() }
     }
 
     /// The saved files of each open window, tabs in order (untitled documents have nothing to reopen; a window with none is left out).

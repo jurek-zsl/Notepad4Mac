@@ -159,6 +159,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
              .pluginManager, .pluginInstall, .pluginOpenFolder, .pluginReload, .pluginLog: return true
         case .clearRecent: return !NSDocumentController.shared.recentDocumentURLs.isEmpty
         case .statusBar: return c != nil && !(c?.wordWrap ?? false)
+        case .print: return c != nil && c?.editor.large == nil         // thousands of pages
         default: return c != nil
         }
     }

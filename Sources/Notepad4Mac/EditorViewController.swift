@@ -22,7 +22,28 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
     private var isLoading = false
     private var wrapEnabled = false
 
-    var text: String { textView.string }
+    /// Set while this editor shows a large file: that has its own view, and the text view is empty and out of sight.
+    private(set) var large: LargeEditor?
+    /// What the window shows, and what gets the keys.
+    var contentView: NSView { large?.view ?? view }
+    var focusView: NSView { large?.textView ?? textView }
+
+    /// The whole text. Never ask for it without looking at `large` first: a large file has none, and an empty string in its place could be saved over it.
+    var text: String {
+        precondition(large == nil, "a large file has no text string")
+        return textView.string
+    }
+    /// What the developer benchmark drives (NOTEPAD_BENCH).
+    @MainActor var benchSurface: BenchSurface { large?.benchSurface ?? classicBenchSurface }
+    @MainActor private lazy var classicBenchSurface: BenchSurface = ClassicBenchSurface(self)
+
+    /// Shows a large file. The editor has to be mounted again afterwards: its `contentView` is another one.
+    func show(_ document: LargeDocument) -> LargeEditor {
+        let large = LargeEditor(document)
+        self.large = large
+        large.apply(wordWrap: wrapEnabled, font: textView.font ?? .monospacedSystemFont(ofSize: 13, weight: .regular))
+        return large
+    }
 
     init(tabID: UUID) {
         self.tabID = tabID
@@ -191,6 +212,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
 
     /// Replaces the content, clears undo history, and does not report a change.
     func load(_ text: String) {
+        large = nil
         isLoading = true
         textView.string = text
         decorations.textReplaced()
@@ -210,6 +232,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         let size = max(1, font.pointSize * CGFloat(min(max(zoomPercent, 10), 500)) / 100)
         textView.font = NSFont(descriptor: font.fontDescriptor, size: size) ?? font
         textView.typingAttributes[.font] = textView.font
+        large?.apply(wordWrap: wordWrap, font: textView.font ?? font)
         let container = textView.textContainer!
         if wordWrap {
             textView.isHorizontallyResizable = false

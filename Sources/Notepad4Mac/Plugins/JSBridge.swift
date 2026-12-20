@@ -154,12 +154,22 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
             return nil
         case "documents.save": return onMain { ActionRouter.shared.activeController?.documentIO.save() ?? false }
 
-        case "editor.getText": return onMain { ActionRouter.shared.activeController?.editor.text ?? "" }
-        case "editor.selection": return onMain { Self.selection() }
+        case "editor.getText": return try onMain { try Self.ordinaryEditor()?.text ?? "" }
+        case "editor.selection": return try onMain { try Self.selection() }
         case "editor.setSelection":
             let (start, end) = try Self.range(args)
             try onMain { try Self.setSelection(start, end) }
             return nil
+        case "editor.goToLine":
+            guard let line = (args.first as? NSNumber)?.intValue else { throw BridgeError("Expected a line number") }
+            return onMain {
+                guard let editor = ActionRouter.shared.activeController?.editor else { return false }
+                if let large = editor.large { return large.goTo(line: line) }
+                guard let at = FindEngine.utf16Offset(ofLine: line, in: editor.text) else { return false }
+                editor.textView.setSelectedRange(NSRange(location: at, length: 0))
+                editor.textView.scrollRangeToVisible(NSRange(location: at, length: 0))
+                return true
+            }
         case "editor.insert":
             let text = try args.string(0, "text")
             try onMain { try Self.replace(nil, with: text) }
@@ -317,6 +327,7 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
         var info: [String: Any] = ["id": tab.id.uuidString, "path": tab.url?.path ?? NSNull(), "title": tab.title,
                                    "language": tab.url?.pathExtension.lowercased() ?? "", "dirty": tab.isDirty, "current": tab.id == c.tabs.selectedID]
         guard tab.id == c.tabs.selectedID else { return info }
+        guard c.editor.large == nil else { info["large"] = true; return info }     // its text is not handed out
         let text = c.editor.text
         let selection = c.editor.textView.selectedRange()
         info["text"] = text
@@ -325,8 +336,15 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
         return info
     }
 
-    private static func selection() -> [String: Any] {
-        let r = ActionRouter.shared.activeController?.editor.textView.selectedRange() ?? NSRange(location: 0, length: 0)
+    /// The editor in front. Plugins work on whole strings, so a large file is not for them.
+    private static func ordinaryEditor() throws -> EditorViewController? {
+        let editor = ActionRouter.shared.activeController?.editor
+        if editor?.large != nil { throw BridgeError("This file is too large for plugins to read or change") }
+        return editor
+    }
+
+    private static func selection() throws -> [String: Any] {
+        let r = try ordinaryEditor()?.textView.selectedRange() ?? NSRange(location: 0, length: 0)
         return ["start": r.location, "end": r.location + r.length]
     }
 
@@ -337,7 +355,7 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
     }
 
     private static func setSelection(_ start: Int, _ end: Int) throws {
-        guard let textView = ActionRouter.shared.activeController?.editor.textView else { throw BridgeError("No window") }
+        guard let textView = try ordinaryEditor()?.textView else { throw BridgeError("No window") }
         let length = (textView.string as NSString).length
         guard start >= 0, end >= start, end <= length else { throw BridgeError("Range \(start)–\(end) is outside the text (\(length))") }
         textView.setSelectedRange(NSRange(location: start, length: end - start))
@@ -346,7 +364,7 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
 
     /// Edits go through the text view, so each is one undo step and marks the document changed.
     private static func replace(_ range: NSRange?, with text: String) throws {
-        guard let textView = ActionRouter.shared.activeController?.editor.textView else { throw BridgeError("No window") }
+        guard let textView = try ordinaryEditor()?.textView else { throw BridgeError("No window") }
         let length = (textView.string as NSString).length
         let target = range ?? textView.selectedRange()
         guard target.location >= 0, target.length >= 0, NSMaxRange(target) <= length else { throw BridgeError("Range is outside the text (\(length))") }

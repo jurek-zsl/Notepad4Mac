@@ -169,14 +169,18 @@ final class ArtTextView: NSTextView {
             let x = AppearanceManager.shared.extras, t = AppearanceManager.shared.theme
             Crisp.fill(line, (x.lineHighlight ?? t.page.mixed(with: t.pageText, 0.07)).nsColor)
         }
-        guard let art = SkinStore.shared.art, SkinStore.shared.showsArt, art.hasBackdrop else { return }
         let v = visibleRect
-        let strength = Self.strengthOverride ?? art.strength
+        Self.drawArt(visible: v, document: NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, v.height)))
+    }
+
+    /// The skin's pictures: fixed ones in the visible area, scrolling ones in the whole document, so they move with the text.
+    static func drawArt(visible v: NSRect, document: NSRect) {
+        guard let art = SkinStore.shared.art, SkinStore.shared.showsArt, art.hasBackdrop else { return }
+        let strength = strengthOverride ?? art.strength
         var placed: [NSRect] = []
-        for slot in Self.drawOrder {
+        for slot in drawOrder {
             guard let sprite = art.corners[slot], let placement = art.placements[slot] else { continue }
-            // Fixed pictures sit in the visible area; scrolling ones in the whole document, so they move with the text.
-            let area = placement.scrolls ? NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, v.height)) : v
+            let area = placement.scrolls ? document : v
             guard let f = placement.frame(spriteWidth: Int(sprite.size.width), spriteHeight: Int(sprite.size.height),
                                           areaWidth: Int(area.width), areaHeight: Int(area.height)) else { continue }   // too small a window: show nothing
             let r = NSRect(x: area.minX + CGFloat(f.x), y: area.minY + CGFloat(f.y), width: CGFloat(f.width), height: CGFloat(f.height))   // flipped view: minY is the top

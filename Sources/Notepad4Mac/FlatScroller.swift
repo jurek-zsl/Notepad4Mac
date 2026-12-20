@@ -1,6 +1,14 @@
 import AppKit
 import NotepadCore
 
+/// Moves the content of a view that is not in a scroll view.
+protocol FlatScrollerDriver: AnyObject {
+    /// `by` and `pageAmount` are in points.
+    func scroller(_ scroller: FlatScroller, scrollBy delta: CGFloat)
+    func scroller(_ scroller: FlatScroller, scrollToFraction fraction: CGFloat)
+    func pageAmount(for scroller: FlatScroller) -> CGFloat
+}
+
 /// Windows-style flat scrollbar, 17 px: pale track, grey thumb, small arrow buttons at both ends.
 /// Mouse handling is done here (arrows scroll a line, track clicks a page, thumb drags) by moving the
 /// enclosing scroll view's clip view directly, so it does not depend on NSScroller's action protocol.
@@ -10,7 +18,9 @@ final class FlatScroller: NSScroller {
     private static let minThumb: CGFloat = 24
     private static let lineStep: CGFloat = 16
 
-    private let vertical: Bool
+    let vertical: Bool
+    /// Scrolls instead of the enclosing scroll view.
+    weak var driver: FlatScrollerDriver?
     private var hovered = false
     private var draggingThumb = false
     private var dragOffset: CGFloat = 0
@@ -178,17 +188,20 @@ final class FlatScroller: NSScroller {
     // MARK: scrolling the enclosing scroll view
 
     private var pageAmount: CGFloat {
+        if let driver { return driver.pageAmount(for: self) }
         guard let clip = owningScrollView?.contentView else { return 100 }
         return max(Self.lineStep, (vertical ? clip.bounds.height : clip.bounds.width) - Self.lineStep)
     }
 
     private func scroll(by delta: CGFloat) {
+        if let driver { driver.scroller(self, scrollBy: delta); return }
         guard let sv = owningScrollView else { return }
         let clip = sv.contentView
         move(clip, in: sv, to: (vertical ? clip.bounds.origin.y : clip.bounds.origin.x) + delta)
     }
 
     private func scroll(toFraction fraction: CGFloat) {
+        if let driver { driver.scroller(self, scrollToFraction: fraction); return }
         guard let sv = owningScrollView, let doc = sv.documentView else { return }
         let clip = sv.contentView
         let maxOffset = vertical ? doc.frame.height - clip.bounds.height : doc.frame.width - clip.bounds.width

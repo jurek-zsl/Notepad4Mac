@@ -218,15 +218,14 @@ async function gotoLine() {
   var answer = await n4m.ui.prompt('Go to line', 'line number', '');
   var n = Math.floor(Number(answer));
   if (!(n >= 1)) return;
-  goTo(n4m.editor.getText(), n);
+  goTo(n);
 }
 
-function offsetOfLine(text, line) {
-  var at = 0;
-  for (var n = 1; n < line; n++) { var i = text.indexOf('\n', at); if (i < 0) return text.length; at = i + 1; }
-  return at;
+function goTo(line) {
+  if (n4m.editor.goToLine(line)) return;
+  var current = n4m.documents.current();        // past the end: the end (a large file does not hand out its text)
+  if (current && !current.large) n4m.editor.setSelection(current.text.length, current.text.length);
 }
-function goTo(text, line) { var at = offsetOfLine(text, line); n4m.editor.setSelection(at, at); }
 
 // ---------------------------------------------------------------- find in files
 
@@ -258,7 +257,7 @@ var searchPanel = n4m.ui.panel({
     if (colon < 0) return;
     var path = node.slice(0, colon), line = Number(node.slice(colon + 1));
     n4m.documents.open(path);
-    goTo(n4m.editor.getText(), line);
+    goTo(line);
   }
 });
 
@@ -297,7 +296,7 @@ async function runSearch() {
 
 function findInFiles() {
   n4m.window.showRegion('left', true);
-  var selection = n4m.editor.selection(), current = n4m.documents.current();
+  var current = n4m.documents.current(), selection = current && current.selection;       // a large file gives no text and no selection
   if (current && current.text && selection.end > selection.start && selection.end - selection.start < 200 && current.text.slice(selection.start, selection.end).indexOf('\n') < 0) {
     search.query = current.text.slice(selection.start, selection.end);
   }

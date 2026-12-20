@@ -664,9 +664,9 @@ final class PluginManager {
 
     func whenContext() -> [String: String] {
         let controller = ActionRouter.shared.activeController
-        let textView = controller?.editor.textView
+        let textView = controller?.editor.focusView
         let focused = textView != nil && NSApp.keyWindow?.firstResponder === textView
-        let selected = (textView?.selectedRange().length ?? 0) > 0
+        let selected = controller?.editor.large.map { !$0.document.selection.isEmpty } ?? ((controller?.editor.textView.selectedRange().length ?? 0) > 0)
         return ["editorFocus": focused ? "true" : "false", "hasSelection": selected ? "true" : "false",
                 "documentDirty": controller?.doc.isDirty == true ? "true" : "false",
                 "language": controller?.doc.url?.pathExtension.lowercased() ?? ""]

@@ -58,7 +58,8 @@ scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad
   keeps a file's original encoding and line endings (LF or CRLF) when you save. A file that is not valid UTF-8 opens as
   Windows-1252 (or Mac OS Roman if it uses bytes Windows-1252 leaves undefined) and is written back byte for byte. **Save As** has Encoding and Line endings
   menus to convert a file. Saves are atomic, follow symlinks and refuse read-only files instead of replacing them.
-  Tested with a 20 MB text file.
+- **Large files:** logs and dumps of hundreds of megabytes to a few gigabytes open in about 0.1 s and scroll, search and edit without waiting, in under
+  200 MB of memory. A few features are off for files of 16 MB or more; the numbers and the limits are in [Large files](docs/large-files.md).
 - **Updates:** **Edit > Check for Updates…** looks for a new version now; **Edit > Automatically Check for Updates** (off
   until you turn it on) does it in the background. Updates are signed with the project's key and Apple-notarized, and
   Sparkle refuses anything that does not verify.
@@ -234,12 +235,14 @@ Sources/NotepadCore/    UI-free logic: text codec, find engine, file writer, men
                         list continuation, link finder,
                         zip reader, the skin pipeline and crash-recovery storage. Unit tested.
 Sources/NotepadCore/Plugins/  Plugin manifest, packages, consent, key bindings and the JavaScript runtime.
+Sources/NotepadCore/LargeFile/  Files too big for a text view: piece table, line index, search, saving, recovery.
 Sources/Notepad4Mac/    AppKit app: windows, drawn controls, menus, skin rendering.
+Sources/Notepad4Mac/LargeFile/  The view for those files.
 Sources/Notepad4Mac/Plugins/  The plugin manager, its windows and the bridge from JavaScript to the app.
 Tests/NotepadCoreTests/ Swift Testing suites for the core.
 Resources/              App icon, the six bundled skins (.npsz), the notepad4mac launcher, Grammars/ (syntax
                         colours) and Plugins/ (NoteCode).
-Scripts/                build-app.sh, release.sh, plus make-icon.swift and make-skins.swift, which generate the icon and
+Scripts/                build-app.sh, release.sh, bench-large.py (times the app on big files), plus make-icon.swift and make-skins.swift, which generate the icon and
                         the original skins from code.
 Examples/Plugins/       Small working plugins.
 docs/                   Skin-making and plugin-making guides and the design notes.

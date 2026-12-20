@@ -26,6 +26,11 @@ final class DocumentIO {
                 continue
             }
             do {
+                if let large = try LargeEditor.open(url) {
+                    if controller.tabsEnabled { controller.openAsTab(large); continue }
+                    (controller.isPristine ? controller : ((NSApp.delegate as? AppDelegate)?.newWindow() ?? controller)).load(large)
+                    continue
+                }
                 let decoded = TextCodec.decode(try Data(contentsOf: url))
                 if controller.tabsEnabled {
                     controller.openAsTab(decoded, from: url)
@@ -60,12 +65,17 @@ final class DocumentIO {
         panel.allowsOtherFileTypes = true
         panel.isExtensionHidden = false
         let formatPicker = FormatPicker(current: tab.format)
-        panel.accessoryView = formatPicker.view
+        if controller.editor.large == nil { panel.accessoryView = formatPicker.view }       // a large file is never converted
         guard runSheet(panel) == .OK, let url = panel.url else { return false }
         return write(tab, to: url, as: formatPicker.format)
     }
 
-    private func write(_ tab: TabItem, to url: URL, as format: TextFormat? = nil) -> Bool {
+    func write(_ tab: TabItem, to url: URL, as format: TextFormat? = nil) -> Bool {
+        if let large = controller.editor.large {
+            guard large.save(to: url) else { return false }
+            saved(tab, to: url, format: large.document.text.format.textFormat)
+            return true
+        }
         let wanted = format ?? tab.format
         let encoded = TextCodec.encode(controller.editor.text, format: wanted)
         if encoded.format.encoding != wanted.encoding {
@@ -77,12 +87,16 @@ final class DocumentIO {
             showError("Cannot save \(url.lastPathComponent)", error.localizedDescription)
             return false
         }
-        controller.tabs.update(tab.id) { $0.url = url; $0.isDirty = false; $0.format = encoded.format }
         controller.discardRecovery(for: tab.id)
+        saved(tab, to: url, format: encoded.format)
+        return true
+    }
+
+    private func saved(_ tab: TabItem, to url: URL, format: TextFormat) {
+        controller.tabs.update(tab.id) { $0.url = url; $0.isDirty = false; $0.format = format }
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
         controller.refreshTitle()
         controller.emitDocumentEvent("save")
-        return true
     }
 
     // MARK: unsaved changes
