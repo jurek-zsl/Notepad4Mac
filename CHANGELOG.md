@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.1
 
 - **Smaller:** the universal app is 6.0 MB instead of 7.1 MB and the download 2.2 MB instead of 3.3 MB. The program is built with the compiler's size
   mode (`-Osize`, 4.7 MB to 3.9 MB), the disk image uses LZMA compression, and Sparkle's 35 translations of its update dialogs are left out
