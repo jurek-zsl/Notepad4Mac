@@ -8,9 +8,9 @@
 
 A calm native macOS window by default (*Zen Window*), tabs when you want them, a word count, links you can open and
 lists that continue themselves. Switch to the hard-edged Windows-style frame, light and dark themes or a Winamp-style skin
-whenever you like. Native AppKit; the only third-party code is Sparkle, for updates. About 6 MB for a universal (Apple Silicon and Intel) app, and a 2 MB download.
+whenever you like. Native AppKit; the only third-party code is Sparkle, for updates. About 3 MB for the app and a 1.2 to 1.4 MB download, one for Apple Silicon and one for Intel.
 
-**[Download for macOS](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)** · signed and notarized · Apple Silicon and Intel
+**[Download for macOS](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)** · signed and notarized · separate downloads for Apple Silicon and Intel
 
 [![Release](https://img.shields.io/github/v/release/jurek-zsl/Notepad4Mac)](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)
 [![CI](https://github.com/jurek-zsl/Notepad4Mac/actions/workflows/ci.yml/badge.svg)](https://github.com/jurek-zsl/Notepad4Mac/actions/workflows/ci.yml)
@@ -31,7 +31,7 @@ scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad
 
 | | |
 |---|---|
-| **Small** | The universal `.app` (Apple Silicon and Intel, icon, six skins and the updater included) is about 6 MB (it was 7 MB before the program was built for size); the `.dmg` download is about 2 MB. |
+| **Small** | The `.app` (icon, six skins and the updater included) is about 3 MB and the `.dmg` download about 1.2 MB (1.4 MB for Intel), because each download holds the program for one kind of Mac. A universal app (both) is 6 MB; it was 7 MB before 1.5.1. |
 | **Native** | Pure AppKit and Swift. No SwiftUI, no web view. Apple frameworks plus [Sparkle](https://sparkle-project.org), the standard macOS updater, as the one third-party package. |
 | **Crisp** | In the Windows-style frame, the frame, menus, scroll bars and caption buttons are drawn by the app on whole pixels with anti-aliasing off, so edges stay hard like the original. Text keeps normal macOS rendering. |
 | **Private** | The app makes no network connection of its own, and has no telemetry and no accounts. The one exception is the update check (Edit > *Check for Updates…*, or *Automatically Check for Updates*, which is off until you turn it on): it downloads a small feed from GitHub and sends nothing but the app and macOS versions. (A plugin can reach only the hosts it names, and only if you turned it on.) Crash-recovery text stays in a folder only you can read. |
@@ -87,8 +87,9 @@ scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad
 
 ## Install
 
-**Download:** get `Notepad4Mac-<version>.dmg` from the [latest release](https://github.com/jurek-zsl/Notepad4Mac/releases/latest),
-open it and drag Notepad4Mac to Applications. The app is a universal binary (Apple Silicon and Intel), signed with a
+**Download:** get `Notepad4Mac-<version>-arm64.dmg` (Apple Silicon: M1 and later) or `Notepad4Mac-<version>-x86_64.dmg` (Intel) from the
+[latest release](https://github.com/jurek-zsl/Notepad4Mac/releases/latest), open it and drag Notepad4Mac to Applications. If you are not sure
+which you have, Apple menu > About This Mac says Chip or Processor. The app is signed with a
 Developer ID certificate and notarized by Apple, so it opens without a Gatekeeper warning. It needs macOS 14 or later.
 
 **Homebrew:**
@@ -98,7 +99,7 @@ brew tap jurek-zsl/notepad4mac https://github.com/jurek-zsl/Notepad4Mac
 brew install --cask notepad4mac
 ```
 
-This installs the same signed release, and also puts the `notepad4mac` command on your path. The app updates itself
+This installs the same signed release for your kind of Mac, and also puts the `notepad4mac` command on your path. The app updates itself
 (see Updates above), so `brew upgrade` is not needed. Recent Homebrew versions
 ask you to trust a third-party tap first (`brew trust jurek-zsl/notepad4mac`). The cask is in this repository
 (`Casks/notepad4mac.rb`), so it is not part of the main Homebrew list.
@@ -112,8 +113,8 @@ Scripts/build-app.sh          # ARCHS=native for a build for this Mac only
 open build/Notepad4Mac.app
 ```
 
-`Scripts/build-app.sh` makes a universal release build, assembles `build/Notepad4Mac.app`, strips it and signs it ad
-hoc. A copy you build yourself opens without any Gatekeeper prompt; one sent to another Mac needs right-click > Open
+`Scripts/build-app.sh` makes a universal release build (`ARCHS=arm64` or `ARCHS=x86_64` for the smaller one-architecture app
+the downloads hold), assembles `build/Notepad4Mac.app`, strips it and signs it ad hoc. A copy you build yourself opens without any Gatekeeper prompt; one sent to another Mac needs right-click > Open
 the first time. Intel support is built but has only been tested on Apple Silicon.
 
 ### Command line
@@ -226,7 +227,7 @@ sync, a daily-journal file creator, format-on-save by running `prettier` (`proce
 swift test                # the unit tests, a few seconds
 swift build               # debug build
 Scripts/build-app.sh      # release .app bundle in build/
-Scripts/release.sh        # signed, notarized .dmg and the update feed build/appcast.xml (needs a Developer ID certificate
+Scripts/release.sh        # signed, notarized .dmg per architecture and their update feeds build/appcast-*.xml (needs a Developer ID certificate
                           # and the Sparkle key, see the script headers)
 ```
 

@@ -5,18 +5,22 @@ cd "$(dirname "$0")/.."
 [ -f Resources/AppIcon.icns ] || swift Scripts/make-icon.swift
 ls Resources/Skins/*.npsz >/dev/null 2>&1 || swift Scripts/make-skins.swift   # the three original skins
 VERSION="$(tr -d '[:space:]' < VERSION)"
-# A universal binary (Apple Silicon + Intel) unless ARCHS=native.
-if [ "${ARCHS:-universal}" = "native" ]; then
-  ARCH_FLAGS=()
-else
-  ARCH_FLAGS=(--arch arm64 --arch x86_64)
-fi
+# ARCHS=universal (the default) builds Apple Silicon + Intel in one app. ARCHS=arm64 or ARCHS=x86_64 makes that app thin: about half the
+# size, for one kind of Mac (Scripts/release.sh ships those). ARCHS=native builds only for the Mac you are on, the quickest for development.
+THIN=""
+case "${ARCHS:-universal}" in
+  native) ARCH_FLAGS=() ;;
+  universal) ARCH_FLAGS=(--arch arm64 --arch x86_64) ;;
+  arm64|x86_64) ARCH_FLAGS=(--arch arm64 --arch x86_64); THIN="$ARCHS" ;;   # built universal (cached), then cut down below
+  *) echo "build-app: ARCHS must be universal, arm64, x86_64 or native" >&2; exit 1 ;;
+esac
 # -Osize makes the program about 15% smaller at the same speed (Scripts/bench-large.py); OPT=speed builds with -O instead.
 OPT_FLAGS=(-Xswiftc -Osize)
 [ "${OPT:-size}" = "speed" ] && OPT_FLAGS=()
 swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} ${OPT_FLAGS[@]+"${OPT_FLAGS[@]}"}
 BIN="$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} ${OPT_FLAGS[@]+"${OPT_FLAGS[@]}"} --show-bin-path)/Notepad4Mac"
-APP=build/Notepad4Mac.app
+OUT="${OUT_DIR:-build}"   # where Notepad4Mac.app goes
+APP="$OUT/Notepad4Mac.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Notepad4Mac"
@@ -30,6 +34,12 @@ rm -rf "$FW/XPCServices" "$FW/Versions/B/XPCServices"
 rm -rf "$FW/Headers" "$FW/PrivateHeaders" "$FW/Modules" "$FW/Versions/B/Headers" "$FW/Versions/B/PrivateHeaders" "$FW/Versions/B/Modules"   # build-time only
 # The app itself is English only, so Sparkle's update dialogs are too (35 translations, 250 KB). KEEP_LOCALES=1 keeps them.
 [ -n "${KEEP_LOCALES:-}" ] || find "$FW" -type d -name '*.lproj' ! -name Base.lproj -prune -exec rm -rf {} +
+# A thin app keeps one slice of the program and of Sparkle's three executables.
+if [ -n "$THIN" ]; then
+  for f in "$APP/Contents/MacOS/Notepad4Mac" "$FW/Versions/B/Sparkle" "$FW/Versions/B/Autoupdate" "$FW/Versions/B/Updater.app/Contents/MacOS/Updater"; do
+    lipo "$f" -thin "$THIN" -output "$f.thin" && mv "$f.thin" "$f"
+  done
+fi
 strip -x "$APP/Contents/MacOS/Notepad4Mac" 2>/dev/null   # drop local symbols (~40% smaller); signed below
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"; fi
 cp Resources/notepad4mac "$APP/Contents/Resources/notepad4mac"   # command-line launcher, see the README

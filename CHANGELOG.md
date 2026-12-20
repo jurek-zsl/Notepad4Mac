@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.2
+
+- **Half the size, again:** there are now two downloads, one for Apple Silicon (`-arm64.dmg`, the app is 3.1 MB and the download 1.2 MB) and one for Intel
+  (`-x86_64.dmg`, 3.2 MB and 1.4 MB), instead of one universal download. Nothing else changes. The app picks the update feed for its own kind
+  of Mac, so each update is the smaller download. This release also carries a universal download, which the apps installed before the split
+  update to (they then follow their own feed). The Homebrew cask picks the right one for your Mac. `Scripts/release.sh` builds both.
+
 ## 1.5.1
 
 - **Smaller:** the universal app is 6.0 MB instead of 7.1 MB and the download 2.2 MB instead of 3.3 MB. The program is built with the compiler's size

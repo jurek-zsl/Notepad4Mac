@@ -1,17 +1,19 @@
 #!/bin/bash
-# Writes build/appcast.xml, the update feed Sparkle reads, for the DMG that Scripts/release.sh built (build/Notepad4Mac-<version>.dmg).
+# Writes an update feed Sparkle reads for one DMG that Scripts/release.sh built.
+#   Scripts/make-appcast.sh [build/Notepad4Mac-<version>[-arch].dmg [build/appcast[-arch].xml]]
 # The DMG is signed with the Sparkle EdDSA key in your login keychain (the public half is SUPublicEDKey in Info.plist).
-# Attach appcast.xml to the GitHub release next to the DMG: the app fetches releases/latest/download/appcast.xml.
+# Attach the feed to the GitHub release next to the DMG: the app fetches releases/latest/download/appcast-<arch>.xml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="$(tr -d '[:space:]' < VERSION)"
-DMG="build/Notepad4Mac-$VERSION.dmg"
+DMG="${1:-build/Notepad4Mac-$VERSION.dmg}"
+OUT="${2:-build/appcast.xml}"
 [ -f "$DMG" ] || { echo "make-appcast: $DMG not found; run Scripts/release.sh first" >&2; exit 1; }
 SIGN="$(find .build/artifacts/sparkle -type f -name sign_update -not -path '*old_dsa*' | head -1)"
 [ -n "$SIGN" ] || { echo "make-appcast: Sparkle's sign_update not found; run swift build first" >&2; exit 1; }
 ATTRS="$("$SIGN" "$DMG")"   # sparkle:edSignature="..." length="..."
 [[ "$ATTRS" == *edSignature=* ]] || { echo "make-appcast: signing failed: $ATTRS" >&2; exit 1; }
-URL="https://github.com/jurek-zsl/Notepad4Mac/releases/download/v$VERSION/Notepad4Mac-$VERSION.dmg"
+URL="https://github.com/jurek-zsl/Notepad4Mac/releases/download/v$VERSION/$(basename "$DMG")"
 NOTES="$(VERSION="$VERSION" python3 - <<'PY'
 import os, re, html
 v = os.environ["VERSION"]
@@ -26,7 +28,7 @@ def inline(s):
 print("<ul>" + "".join("<li>%s</li>" % inline(i) for i in items) + "</ul>" if items else "")
 PY
 )"
-cat > build/appcast.xml <<XML
+cat > "$OUT" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
@@ -47,5 +49,5 @@ cat > build/appcast.xml <<XML
   </channel>
 </rss>
 XML
-xmllint --noout build/appcast.xml
-echo "Wrote build/appcast.xml for $VERSION"
+xmllint --noout "$OUT"
+echo "Wrote $OUT for $VERSION"
