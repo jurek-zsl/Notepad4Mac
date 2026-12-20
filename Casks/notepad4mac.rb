@@ -1,6 +1,6 @@
 cask "notepad4mac" do
-  version "1.5.0"
-  sha256 "825e368cf5614372d32c0be45ed0cb486e47a5263c85b38f4d5c80f162cbcea7"
+  version "1.5.1"
+  sha256 "ca93d2a43a0aa99fc1661c32918805aaf2cd098dc32f9bb12c4881cf603f2982"
 
   url "https://github.com/jurek-zsl/Notepad4Mac/releases/download/v#{version}/Notepad4Mac-#{version}.dmg"
   name "Notepad4Mac"
