@@ -160,6 +160,16 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
             let (start, end) = try Self.range(args)
             try onMain { try Self.setSelection(start, end) }
             return nil
+        case "editor.goToLine":
+            guard let line = (args.first as? NSNumber)?.intValue else { throw BridgeError("Expected a line number") }
+            return onMain {
+                guard let editor = ActionRouter.shared.activeController?.editor else { return false }
+                if let large = editor.large { return large.goTo(line: line) }
+                guard let at = FindEngine.utf16Offset(ofLine: line, in: editor.text) else { return false }
+                editor.textView.setSelectedRange(NSRange(location: at, length: 0))
+                editor.textView.scrollRangeToVisible(NSRange(location: at, length: 0))
+                return true
+            }
         case "editor.insert":
             let text = try args.string(0, "text")
             try onMain { try Self.replace(nil, with: text) }

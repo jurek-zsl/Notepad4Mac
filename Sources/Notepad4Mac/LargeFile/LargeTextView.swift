@@ -443,10 +443,28 @@ final class LargeTextView: NSView {
         select(read { forward ? try $0.position(after: s.head) : try $0.position(before: s.head) }, extend: extend)
     }
 
-    private func word(forward: Bool, extend: Bool) { select(read { forward ? try $0.wordEnd(after: self.head) : try $0.wordStart(before: self.head) }, extend: extend) }
+    /// Where a move towards the start or the end of something begins: at that side of the selection, unless it is being extended.
+    private func origin(forward: Bool, extend: Bool) -> Int { extend ? head : forward ? document.selection.range.upperBound : document.selection.range.lowerBound }
+
+    /// Moves to an edge of something. Extending keeps all that is selected and adds what lies up to the edge.
+    private func go(to edge: Int?, forward: Bool, extend: Bool, upstream: Bool = false) {
+        guard var edge else { return }
+        if extend {
+            let r = document.selection.range
+            if r.lowerBound < edge, edge < r.upperBound { return }        // selected already
+            edge = forward ? max(edge, r.upperBound) : min(edge, r.lowerBound)
+            document.selection.anchor = forward ? r.lowerBound : r.upperBound
+        }
+        select(edge, extend: extend, upstream: upstream)
+    }
+
+    private func word(forward: Bool, extend: Bool) {
+        let from = origin(forward: forward, extend: extend)
+        select(read { forward ? try $0.wordEnd(after: from) : try $0.wordStart(before: from) }, extend: extend)
+    }
 
     private func vertical(_ delta: Int, extend: Bool) {
-        let s = document.selection, from = extend || s.isEmpty ? s.head : delta < 0 ? s.range.lowerBound : s.range.upperBound
+        let s = document.selection, from = origin(forward: delta > 0, extend: extend)
         guard var at = locate(from, upstream: upstream) else { return }
         let goal = goalX ?? at.layout.x(of: at.layout.text.display(ofByte: from - at.row.start), in: at.line)
         at.line += delta
@@ -464,15 +482,23 @@ final class LargeTextView: NSView {
     }
 
     private func lineEdge(end: Bool, extend: Bool) {
-        guard let at = locate(head, upstream: upstream) else { return }
+        guard let at = locate(edgeOrigin(end: end), upstream: upstream) else { return }
         let target = place(atX: end ? .greatestFiniteMagnitude / 4 : 0, row: at.row, layout: at.layout, line: at.line)
-        select(target.offset, extend: extend, upstream: end && target.upstream)
+        go(to: target.offset, forward: end, extend: extend, upstream: end && target.upstream)
+    }
+
+    /// The line whose edge is meant: a selection that ends with a line break ends on the line with that break, not on the next one.
+    private func edgeOrigin(end: Bool) -> Int {
+        let r = document.selection.range, from = origin(forward: end, extend: false)
+        guard end, !r.isEmpty, let before = read({ try $0.row(containing: from).startsLine && $0.row(containing: from).start == from ? $0.position(before: from) : from }) else { return from }
+        return before
     }
 
     /// The ends of the whole line, also when it is wrapped.
     private func paragraphEdge(end: Bool) -> Int? {
-        read { r in
-            let line = try r.lineRange(at: self.head)
+        let from = edgeOrigin(end: end)
+        return read { r in
+            let line = try r.lineRange(at: from)
             if !end { return line.lowerBound }
             let last = try r.row(containing: max(line.lowerBound, line.upperBound - 1))
             return line.upperBound == self.document.text.count && !last.endsLine ? line.upperBound : last.end
@@ -504,8 +530,8 @@ final class LargeTextView: NSView {
     override func moveToEndOfLine(_ sender: Any?) { lineEdge(end: true, extend: false) }
     override func moveToLeftEndOfLine(_ sender: Any?) { lineEdge(end: false, extend: false) }
     override func moveToRightEndOfLine(_ sender: Any?) { lineEdge(end: true, extend: false) }
-    override func moveToBeginningOfParagraph(_ sender: Any?) { select(paragraphEdge(end: false), extend: false) }
-    override func moveToEndOfParagraph(_ sender: Any?) { select(paragraphEdge(end: true), extend: false) }
+    override func moveToBeginningOfParagraph(_ sender: Any?) { go(to: paragraphEdge(end: false), forward: false, extend: false) }
+    override func moveToEndOfParagraph(_ sender: Any?) { go(to: paragraphEdge(end: true), forward: true, extend: false) }
     override func moveToBeginningOfDocument(_ sender: Any?) { select(0, extend: false) }
     override func moveToEndOfDocument(_ sender: Any?) { select(document.text.count, extend: false) }
     override func pageUp(_ sender: Any?) { page(-1, extend: false) }
@@ -524,12 +550,12 @@ final class LargeTextView: NSView {
     override func moveToEndOfLineAndModifySelection(_ sender: Any?) { lineEdge(end: true, extend: true) }
     override func moveToLeftEndOfLineAndModifySelection(_ sender: Any?) { lineEdge(end: false, extend: true) }
     override func moveToRightEndOfLineAndModifySelection(_ sender: Any?) { lineEdge(end: true, extend: true) }
-    override func moveToBeginningOfParagraphAndModifySelection(_ sender: Any?) { select(paragraphEdge(end: false), extend: true) }
-    override func moveToEndOfParagraphAndModifySelection(_ sender: Any?) { select(paragraphEdge(end: true), extend: true) }
+    override func moveToBeginningOfParagraphAndModifySelection(_ sender: Any?) { go(to: paragraphEdge(end: false), forward: false, extend: true) }
+    override func moveToEndOfParagraphAndModifySelection(_ sender: Any?) { go(to: paragraphEdge(end: true), forward: true, extend: true) }
     override func moveParagraphBackwardAndModifySelection(_ sender: Any?) { select(read { try $0.lineRange(at: max(0, self.head - 1)).lowerBound }, extend: true) }
     override func moveParagraphForwardAndModifySelection(_ sender: Any?) { select(read { try $0.lineRange(at: self.head).upperBound }, extend: true) }
-    override func moveToBeginningOfDocumentAndModifySelection(_ sender: Any?) { select(0, extend: true) }
-    override func moveToEndOfDocumentAndModifySelection(_ sender: Any?) { select(document.text.count, extend: true) }
+    override func moveToBeginningOfDocumentAndModifySelection(_ sender: Any?) { go(to: 0, forward: false, extend: true) }
+    override func moveToEndOfDocumentAndModifySelection(_ sender: Any?) { go(to: document.text.count, forward: true, extend: true) }
     override func pageUpAndModifySelection(_ sender: Any?) { page(-1, extend: true) }
     override func pageDownAndModifySelection(_ sender: Any?) { page(1, extend: true) }
     override func scrollPageUp(_ sender: Any?) { scroll(by: -pageHeight) }

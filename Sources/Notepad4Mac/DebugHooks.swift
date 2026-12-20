@@ -11,6 +11,10 @@ import NotepadCore
 ///   NOTEPAD_SNAPSHOT=/path.png            render the window contents to a PNG, then quit
 ///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
 ///   NOTEPAD_TYPEKEYS=text                 like NOTEPAD_TYPE but one key at a time (a line break is Return, \u{8} is Backspace)
+///   NOTEPAD_DO=/cmds.txt                  after a second run one command per line on the text (`moveDown:`, `type=abc`, `wait=0.5`,
+///                                         `drag=x,y,x,y,clicks` `wheel=-40` `find=a` `replaceAll=a>b` `goto=12` `save` `snap=/a.png` `tabs=on` `open=/b.txt` `plugin=command`
+///                                         `windows` `crash`), write "<command> | <selection> | <text>" for
+///                                         each to /cmds.txt.out (the text in full only when it changed), then exit; compares the large-file editor with the ordinary one
 ///   NOTEPAD_OPEN=/a.txt:/b.txt            open files (colon-separated) the way File > Open does (so .LOG stamping and recents apply)
 ///   NOTEPAD_LARGE=<bytes>                 open files from this size on in the large-file editor (default 16,000,000)
 ///   NOTEPAD_BENCH=/out.txt                with NOTEPAD_OPEN: time opening, scrolling, finding, typing and saving that file (see Benchmark.swift)
@@ -48,6 +52,63 @@ enum DebugHooks {
         }
     }
 
+    private static func runCommands(_ commands: [String], in controller: NotepadWindowController, output: String) {
+        var lines: [String] = [], last: String?
+        for command in commands {
+            guard let view = controller.currentEditor?.focusView as? NSView & NSTextInputClient else { break }
+            let part = command.split(separator: "=", maxSplits: 1).map(String.init)
+            switch part[0] {
+            case "type": view.insertText(part[1].replacingOccurrences(of: "\\n", with: "\n"), replacementRange: NSRange(location: NSNotFound, length: 0))
+            case "wait": RunLoop.main.run(until: Date(timeIntervalSinceNow: Double(part[1]) ?? 0))
+            case "drag":
+                let n = part[1].split(separator: ",").compactMap { Double($0) }
+                func event(_ type: NSEvent.EventType, _ x: Double, _ y: Double) -> NSEvent {
+                    NSEvent.mouseEvent(with: type, location: view.convert(NSPoint(x: x, y: y), to: nil), modifierFlags: [], timestamp: 0,
+                                       windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: Int(n[4]), pressure: 1)!
+                }
+                view.mouseDown(with: event(.leftMouseDown, n[0], n[1]))
+                view.mouseDragged(with: event(.leftMouseDragged, n[2], n[3]))
+                view.mouseUp(with: event(.leftMouseUp, n[2], n[3]))
+            case "wheel":
+                if let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(part[1]) ?? 0, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)) { view.scrollWheel(with: e) }
+            case "tabs": controller.setTabsEnabled(part[1] == "on")
+            case "open": controller.documentIO.open(urls: [URL(fileURLWithPath: part[1])])
+            case "plugin": PluginManager.shared.runCommand(part[1])
+            case "windows": lines.append("windows: " + NSApp.windows.compactMap { $0.windowController as? NotepadWindowController }.map { "\($0.window?.title ?? "") large=\($0.currentEditor?.large != nil)" }.joined(separator: " | "))
+            case "find": SearchSession.shared.query = part[1]; controller.findNext(backwards: nil)
+            case "replaceAll":
+                let pair = part[1].split(separator: ">", omittingEmptySubsequences: false).map(String.init)
+                lines.append("replaced \(controller.currentEditor?.large?.replaceAll(pair[0], with: pair[1], matchCase: false) ?? -1)")
+            case "goto": lines.append("found line: \(controller.currentEditor?.large?.goTo(line: Int(part[1]) ?? 0) ?? false)")
+            case "save": lines.append("saved: \(controller.documentIO.save())")
+            case "status": if let s = controller.currentEditor?.large?.status { lines.append("status: \(s)") }
+            case "crash": try? lines.joined(separator: "\n").write(toFile: output, atomically: true, encoding: .utf8); kill(getpid(), SIGKILL)
+            case "snap":
+                if let content = controller.window?.contentView, let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                    content.cacheDisplay(in: content.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: part[1]))
+                }
+            default: if !view.tryToPerform(Selector(command), with: nil) { lines.append("not handled: \(command)") }
+            }
+            let text: String, selection: NSRange
+            if let d = controller.currentEditor?.large?.document {
+                let r = d.selection.range
+                // Only small files are written out.
+                guard d.text.count < 1_000_000 else { lines.append("\(command) | bytes \(r) of \(d.text.count)"); continue }
+                func units(_ offset: Int) -> Int { ((try? d.text.string(in: 0..<offset)) ?? "").utf16.count }
+                text = (try? d.text.string(in: 0..<d.text.count)) ?? "?"
+                selection = NSRange(location: units(r.lowerBound), length: units(r.upperBound) - units(r.lowerBound))
+            } else {
+                text = controller.currentEditor?.textView.string ?? ""
+                selection = controller.currentEditor?.textView.selectedRange() ?? NSRange()
+            }
+            lines.append("\(command) | \(selection.location)+\(selection.length) | \(text == last ? "same" : text.debugDescription)")
+            last = text
+        }
+        try? lines.joined(separator: "\n").write(toFile: output, atomically: true, encoding: .utf8)
+        exit(0)
+    }
+
     static func install(for controller: NotepadWindowController) {
         if ProcessInfo.processInfo.environment["NOTEPAD_FULLSCREEN"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { controller.window?.toggleFullScreen(nil) }
@@ -77,6 +138,10 @@ enum DebugHooks {
                     }
                 }
             }
+        }
+        if let path = env["NOTEPAD_DO"], let list = try? String(contentsOfFile: path, encoding: .utf8) {
+            // From a timer: in a block on the main queue, `wait` would hold up everything else that is queued there.
+            Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { _ in runCommands(list.split(separator: "\n").map(String.init), in: controller, output: path + ".out") }
         }
         if let path = env["NOTEPAD_PRINTPDF"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {

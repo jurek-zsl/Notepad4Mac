@@ -359,6 +359,9 @@ plugin log.
 Offsets into a document are **UTF-16 units** (what `String.length` and `slice` use), so they line up with your
 strings, emoji included. Line numbers start at 1.
 
+Files of 16 MB or more are never loaded as a string, so for those the calls that read or change the text (`getText`, `selection`, `setSelection`,
+`insert`, `replace`) throw an error, and decorations, gutter marks and syntax colours do nothing. Look at `n4m.documents.current().large` first.
+
 Calls that finish at once return their value. Calls that wait for the disk, a program, the network or the user return a
 `Promise`: `n4m.files.*`, `n4m.process.run`, `n4m.net.fetch`, `n4m.ui.prompt`, `n4m.ui.confirm`, `n4m.ui.quickPick`.
 
@@ -370,12 +373,14 @@ n4m.commands.list()                       // [{ id, title }] of every command fr
 
 // documents and the editor (the window in front)
 n4m.documents.current()                   // { id, path, title, text, language, dirty, selection:{start,end}, lineCount }
+                                          // a file of 16 MB or more has large: true and no text, selection or lineCount
 n4m.documents.list()                      // the window's documents; see Tabs (one entry unless tabs are on)
 n4m.documents.open(path)                  // opens a file the way File > Open does
 n4m.documents.save()                      // true if saved
 n4m.editor.getText()
 n4m.editor.selection()                    // { start, end }
 n4m.editor.setSelection(start, end)
+n4m.editor.goToLine(line)                 // true, or false if there is no such line; also works in a large file
 n4m.editor.insert(text)                   // at the cursor, replacing the selection; one undo step
 n4m.editor.replace(start, end, text)      // one undo step
 n4m.editor.decorate(id, ranges, style)    // see "The editor" below
