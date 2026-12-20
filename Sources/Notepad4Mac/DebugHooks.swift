@@ -13,7 +13,7 @@ import NotepadCore
 ///   NOTEPAD_TYPEKEYS=text                 like NOTEPAD_TYPE but one key at a time (a line break is Return, \u{8} is Backspace)
 ///   NOTEPAD_DO=/cmds.txt                  after a second run one command per line on the text (`moveDown:`, `type=abc`, `wait=0.5`,
 ///                                         `drag=x,y,x,y,clicks` `wheel=-40` `find=a` `replaceAll=a>b` `goto=12` `save` `snap=/a.png` `tabs=on` `open=/b.txt` `plugin=command`
-///                                         `windows` `crash`), write "<command> | <selection> | <text>" for
+///                                         `windows` `crash` `saveas=/c.txt` `mark=ni` `close` `enabled=print` `modal=0.5,/a.png,Cancel`), write "<command> | <selection> | <text>" for
 ///                                         each to /cmds.txt.out (the text in full only when it changed), then exit; compares the large-file editor with the ordinary one
 ///   NOTEPAD_OPEN=/a.txt:/b.txt            open files (colon-separated) the way File > Open does (so .LOG stamping and recents apply)
 ///   NOTEPAD_LARGE=<bytes>                 open files from this size on in the large-file editor (default 16,000,000)
@@ -82,6 +82,24 @@ enum DebugHooks {
             case "goto": lines.append("found line: \(controller.currentEditor?.large?.goTo(line: Int(part[1]) ?? 0) ?? false)")
             case "save": lines.append("saved: \(controller.documentIO.save())")
             case "status": if let s = controller.currentEditor?.large?.status { lines.append("status: \(s)") }
+            case "saveas": lines.append("saved: \(controller.documentIO.write(controller.doc, to: URL(fileURLWithPath: part[1])))")
+            case "mark": view.setMarkedText(part[1], selectedRange: NSRange(location: (part[1] as NSString).length, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+            case "close": lines.append("may close: \(controller.documentIO.confirmClose())")
+            case "enabled": lines.append("enabled: \(AppAction(rawValue: part[1]).map { ActionRouter.shared.isEnabled($0, in: controller) } ?? false)")
+            case "modal":        // seconds,/a.png,button: look at the panel or alert the next command brings up, and press a button in it
+                let n = part[1].split(separator: ",").map(String.init)
+                let timer = Timer(timeInterval: Double(n[0]) ?? 0.5, repeats: false) { _ in
+                    guard let window = NSApp.modalWindow ?? controller.window?.attachedSheet, let content = window.contentView else { lines.append("no panel"); return }
+                    if let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                        content.cacheDisplay(in: content.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: n[1]))
+                    }
+                    func buttons(_ v: NSView) -> [NSButton] { ((v as? NSButton).map { [$0] } ?? []) + v.subviews.flatMap(buttons) }
+                    lines.append("panel buttons: \(buttons(content).map(\.title))")
+                    if n.count > 2 { buttons(content).first { $0.title == n[2] }?.performClick(nil) }
+                }
+                RunLoop.main.add(timer, forMode: .common)
+                RunLoop.main.add(timer, forMode: .modalPanel)
             case "crash": try? lines.joined(separator: "\n").write(toFile: output, atomically: true, encoding: .utf8); kill(getpid(), SIGKILL)
             case "snap":
                 if let content = controller.window?.contentView, let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
@@ -194,6 +212,12 @@ enum DebugHooks {
             let p = spec.split(separator: ":").compactMap { Double($0) }
             if p.count == 3 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + p[0]) {
+                    if let large = controller.currentEditor?.large {          // in bytes
+                        large.document.selection = LargeSelection(min(Int(p[1]), large.document.text.count)..<min(Int(p[2]), large.document.text.count))
+                        large.textView.selectionChanged()
+                        large.textView.scrollToCaret()
+                        return
+                    }
                     let range = NSRange(location: Int(p[1]), length: Int(p[2]) - Int(p[1]))
                     controller.currentEditor?.textView.setSelectedRange(range)
                     controller.currentEditor?.textView.scrollRangeToVisible(range)

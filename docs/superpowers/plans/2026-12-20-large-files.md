@@ -158,3 +158,9 @@ The BOM is part of the file but not of the document: the first piece starts at `
 - [x] Run `Scripts/bench-large.py` again (20, 100, 1000, 2000 MB; crlf, win1252, oneline), fix what misses a target, write before and after into `docs/large-files.md`, README and CHANGELOG (Unreleased).
 - [x] Drive a re-signed copy by hand: open, scroll, type, undo, find, save, tabs, Zen, a skin, crash and restore. Delete the copy.
 - [x] Push, open the PR. No merge, no release.
+
+## Done
+
+All tasks are done. Some tests have other names than planned: clusters are in `caretStepsOverCharacters`, rows in `longLinesAreCutBetweenCharacters` and `linesThatEndOnTheGrid`,
+reloading in `reloadsWhatChangedOnceItSettles` and `aLogThatKeepsGrowingStillGetsIndexed`, search limits in `limitsAndCancels`, search across pieces in `randomTexts`, encoding in
+`encodesForTheFile` and `encodingIsSettledByTheWholeFile`. The app side (view, panels, prompts) has no unit tests; it was checked in the running app with the `NOTEPAD_DO` hook.

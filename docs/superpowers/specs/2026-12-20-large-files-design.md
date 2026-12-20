@@ -193,5 +193,5 @@ Every target above is met for a 1 GB log; the numbers are in `docs/large-files.m
 - A row's width is measured with `CTLineGetTypographicBounds`. Asking for the place of its last character walks all carets, 10 ms for an 8 KB row, which made typing in a
   giant line take 212 ms per key. The row cache is limited by bytes as well as by count.
 - Progress of the index reaches the main thread ten times a second, not once per batch: that had delayed the first idle moment of a 1 GB file by half a second.
-- The caret and selection rules were checked by running the same random keys in both editors (`NOTEPAD_DO`). The text always matched. A few selections differ where the ordinary
-  text view itself is odd, for example Shift-Down making a selection smaller right after Shift-End.
+- The caret and selection rules were checked by running the same random keys in both editors (`NOTEPAD_DO`). In the last runs 10 of 16 sequences of about 950 steps were
+  identical to the end. The others first differ in a selection or caret place, never in the text, mostly where the ordinary text view itself is odd, for example Shift-Down making a selection smaller right after Shift-End.

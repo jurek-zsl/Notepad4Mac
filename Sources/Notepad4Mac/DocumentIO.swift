@@ -70,7 +70,7 @@ final class DocumentIO {
         return write(tab, to: url, as: formatPicker.format)
     }
 
-    private func write(_ tab: TabItem, to url: URL, as format: TextFormat? = nil) -> Bool {
+    func write(_ tab: TabItem, to url: URL, as format: TextFormat? = nil) -> Bool {
         if let large = controller.editor.large {
             guard large.save(to: url) else { return false }
             saved(tab, to: url, format: large.document.text.format.textFormat)

@@ -49,7 +49,8 @@ Scripts/bench-large.py /some/scratch/folder 100 --kinds oneline
 ## Still slow
 
 - **Typing in one giant line** (a minified file, a JSON dump): 28 to 46 ms per key, because every key moves the text of all rows below it on screen.
-- **Screens full of very long lines of emoji** or other text that needs complex shaping: up to half a second to draw a screen for the first time.
+- **Screens full of very long lines of emoji** or other text that needs complex shaping (measured with lines of 6 KB): 0.4 to 0.9 s to draw a screen
+  for the first time, 50 ms per scroll step, 60 ms per key.
 - **UTF-16 files** are not handled by this editor. They open in the normal one, as slowly as before.
 - **Anything that reads the whole file** grows with it: find, Replace All, save and counting lines. They run on all cores, with a progress panel and Cancel.
 
