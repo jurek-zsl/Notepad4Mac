@@ -12,6 +12,7 @@ import NotepadCore
 ///   NOTEPAD_TYPE=text                     type text into the first window as if the user had
 ///   NOTEPAD_TYPEKEYS=text                 like NOTEPAD_TYPE but one key at a time (a line break is Return, \u{8} is Backspace)
 ///   NOTEPAD_OPEN=/a.txt:/b.txt            open files (colon-separated) the way File > Open does (so .LOG stamping and recents apply)
+///   NOTEPAD_BENCH=/out.txt                with NOTEPAD_OPEN: time opening, scrolling, finding, typing and saving that file (see Benchmark.swift)
 ///   NOTEPAD_COMMANDS=1.5=id,2=id2         run plugin commands this many seconds after launch (id may be followed by :arg text)
 ///   NOTEPAD_SELECT=<seconds>:<start>:<end> select a range in the first window after a delay
 ///   NOTEPAD_LINKREPORT=/path.txt          after a second, write each address found on screen and whether ⌘-click on its middle would open it, then exit
@@ -54,7 +55,11 @@ enum DebugHooks {
         if let file = env["NOTEPAD_LOAD"], let text = try? String(contentsOfFile: file, encoding: .utf8) {
             controller.currentEditor?.load(text)
         }
-        if let files = env["NOTEPAD_OPEN"] { controller.documentIO.open(urls: files.split(separator: ":").map { URL(fileURLWithPath: String($0)) }) }
+        if let files = env["NOTEPAD_OPEN"] {
+            Benchmark.shared.willOpen()
+            controller.documentIO.open(urls: files.split(separator: ":").map { URL(fileURLWithPath: String($0)) })
+            Benchmark.shared.didOpen(controller)
+        }
         if let typed = env["NOTEPAD_TYPE"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 controller.currentEditor?.textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))

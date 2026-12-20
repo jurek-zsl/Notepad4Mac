@@ -23,6 +23,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
     private var wrapEnabled = false
 
     var text: String { textView.string }
+    /// What the developer benchmark drives (NOTEPAD_BENCH).
+    @MainActor private(set) lazy var benchSurface: BenchSurface = ClassicBenchSurface(self)
 
     init(tabID: UUID) {
         self.tabID = tabID
