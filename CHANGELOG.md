@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0
+
+- **View > Syntax Highlighting:** a new setting, off by default, that colours the text of a file in one of 20 languages, chosen by its extension. It only
+  changes colours. It needs no plugin, follows the light and dark theme and is not used in large files.
+- **NoteCode is no longer bundled.** The app is smaller and starts with no plugin copied into your Plugins folder. NoteCode is still available as an example plugin
+  (`Examples/Plugins/notecode`) and from the plugin downloads; a copy you already have keeps working.
+- **Zen Window is now called macOS View** (View > macOS View). It does the same and keeps your setting.
+
 ## 1.5.2
 
 - **Half the size, again:** there are now two downloads, one for Apple Silicon (`-arm64.dmg`, the app is 3.1 MB and the download 1.2 MB) and one for Intel

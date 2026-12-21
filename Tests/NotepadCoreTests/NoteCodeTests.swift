@@ -1,7 +1,7 @@
 import XCTest
 @testable import NotepadCore
 
-/// NoteCode ships in Resources/Plugins/notecode. These tests keep the manifest honest and prove the script runs and wires up every command.
+/// NoteCode is an example plugin in Examples/Plugins/notecode (it is not bundled with the app). These tests keep the manifest honest and prove the script runs and wires up every command.
 final class NoteCodeTests: XCTestCase {
     private var runtimes: [PluginRuntime] = []
 
@@ -13,7 +13,7 @@ final class NoteCodeTests: XCTestCase {
 
     private var folder: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Resources/Plugins/notecode")
+            .appendingPathComponent("Examples/Plugins/notecode")
     }
 
     private func start(_ host: MockHost) throws -> (PluginManifest, PluginRuntime) {

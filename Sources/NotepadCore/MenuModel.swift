@@ -3,7 +3,7 @@ public enum AppAction: String, CaseIterable, Sendable {
     case undo, redo, cut, copy, paste, delete, find, findNext, replace, goTo, selectAll, timeDate
     case wordWrap, font, continueLists
     case zoomIn, zoomOut, zoomReset, statusBar
-    case zenWindow, tabs, newTab, nextTab, previousTab, clickableLinks
+    case zenWindow, tabs, newTab, nextTab, previousTab, clickableLinks, syntaxHighlighting
     case checkForUpdates, autoUpdates
     case alwaysOnTop, windowOpacity, reopenLastFiles, globalHotkey
     case appearanceSystem, appearanceLight, appearanceDark
@@ -113,13 +113,14 @@ public enum MenuModel {
             .separator,
             item("Status Bar", .statusBar, checkable: true),
             .separator,
-            item("Zen Window", .zenWindow, checkable: true),
+            item("macOS View", .zenWindow, checkable: true),
             item("Tabs", .tabs, checkable: true),
             item("Next Tab", .nextTab, cmd("]", shift: true)),
             item("Previous Tab", .previousTab, cmd("[", shift: true)),
             .separator,
             item("Clickable Links", .clickableLinks, checkable: true),
             item("Continue Lists", .continueLists, checkable: true),
+            item("Syntax Highlighting", .syntaxHighlighting, checkable: true),
             .separator,
             item("Always on Top", .alwaysOnTop, checkable: true),
             item("Window Opacity…", .windowOpacity),

@@ -22,6 +22,17 @@ private let itemsWithThemes = MenuModel.menus(skinNames: [], themes: [(id: "p/t"
         #expect(MenuModel.menus.map(\.title) == ["File", "Edit", "Format", "View", "Plugins", "Help"])
     }
 
+    @Test func viewMenuHasMacOSViewAndSyntaxHighlightingAsCheckableItems() {
+        let view = flatten(MenuModel.menus.first { $0.title == "View" }?.entries ?? [])
+        let mac = view.first { $0.action == .zenWindow }
+        let syntax = view.first { $0.action == .syntaxHighlighting }
+        #expect(mac?.title == "macOS View")
+        #expect(mac?.checkable == true)
+        #expect(syntax?.title == "Syntax Highlighting")
+        #expect(syntax?.checkable == true)
+        #expect(!view.contains { $0.title.contains("Zen") })
+    }
+
     @Test func everyActionAppearsExactlyOnce() {
         for action in AppAction.allCases {
             #expect(itemsWithThemes.filter { $0.action == action }.count == 1, "\(action)")

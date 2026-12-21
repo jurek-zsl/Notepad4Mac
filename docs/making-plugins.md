@@ -10,7 +10,7 @@ extra in the app. No engine is started until a plugin that needs one is turned o
 
 Want to try plugins before writing one? [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization) has ready-to-install downloads, including
 NoteCode, with previews and what each one asks for. Every one of them is also source you can read: [`Examples/Plugins`](../Examples/Plugins) holds the small ones
-and [`Resources/Plugins/notecode`](../Resources/Plugins/notecode) holds NoteCode.
+and [`Examples/Plugins/notecode`](../Examples/Plugins/notecode) holds NoteCode.
 
 ## Your first plugin in two minutes
 
@@ -167,9 +167,9 @@ A plugin with only a `themes` entry needs no JavaScript and no permission. Each 
 A word that is not in the list is ignored. If several plugins set the same key, the one turned on last wins and the
 log says so.
 
-Your settings are layered over the built-in **Zen Window** (View > Zen Window, on by default), which is a native title bar,
-no menu strip and the status bar on top: a key you leave out, or leave at `default`, is Zen's value while it is on, and
-the app's Windows-style value once the user turned Zen off. To get the drawn Notepad title bar while Zen is on, a plugin
+Your settings are layered over the built-in **macOS View** (View > macOS View, on by default), which is a native title bar,
+no menu strip and the status bar on top: a key you leave out, or leave at `default`, is the macOS View value while it is on, and
+the app's Windows-style value once the user turned macOS View off. To get the drawn Notepad title bar while it is on, a plugin
 cannot ask for it; set `hidden` and draw your own, or leave the choice to the user.
 
 ## The editor
@@ -335,8 +335,8 @@ a symbolic link that leads out is refused with an error. The consent dialog says
 
 ## NoteCode
 
-NoteCode (`Resources/Plugins/notecode`) is a full code editor built only from what this page describes. It is bundled
-with the app, off until you turn it on in *Plugins > Manage Plugins*. It is worth reading as a larger example:
+NoteCode (`Examples/Plugins/notecode`) is a full code editor built only from what this page describes. It is not bundled
+with the app: install it (*Plugins > Install Plugin…*) and turn it on in *Plugins > Manage Plugins*. It is worth reading as a larger example:
 
 - an **Explorer** in the activity bar (open a folder; new file, new folder, rename, move to Trash, reveal in Finder),
   **Search** across the folder, and a **Run** panel for build and test commands with your own tasks list;

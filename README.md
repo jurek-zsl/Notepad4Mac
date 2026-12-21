@@ -6,7 +6,7 @@
 
 **A tiny, instant plain-text editor for macOS, with the Notepad you grew up with one click away.**
 
-A calm native macOS window by default (*Zen Window*), tabs when you want them, a word count, links you can open and
+A calm native macOS window by default (*macOS View*), tabs when you want them, a word count, links you can open and
 lists that continue themselves. Switch to the hard-edged Windows-style frame, light and dark themes or a Winamp-style skin
 whenever you like. Native AppKit; the only third-party code is Sparkle, for updates. About 3 MB for the app and a 1.2 to 1.4 MB download, one for Apple Silicon and one for Intel.
 
@@ -26,7 +26,7 @@ whenever you like. Native AppKit; the only third-party code is Sparkle, for upda
 
 TextEdit and Notes are heavier than a scratchpad should be. Notepad4Mac opens at once and edits plain text and nothing
 else. Out of the box it is a quiet macOS window: the real title bar, your menus in the menu bar, the status bar on top.
-Untick **View > Zen Window** and it becomes the way Notepad looks: flat window, menu strip inside the window, pale square
+Untick **View > macOS View** and it becomes the way Notepad looks: flat window, menu strip inside the window, pale square
 scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad](https://github.com/ForLoopCodes/legacy-notepad).
 
 | | |
@@ -38,7 +38,7 @@ scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad
 
 ## Features
 
-- **Two window styles:** **Zen Window** (View > Zen Window, on by default) is a native macOS window: the real title bar,
+- **Two window styles:** **macOS View** (View > macOS View, on by default) is a native macOS window: the real title bar,
   every menu in the menu bar, the status bar on top. With it off you get the Windows-style frame: custom title bar with
   minimise, maximise and close buttons, in-window menu strip (File, Edit, Format, View, Plugins, Help), flat dropdown
   menus and flat scroll bars. A skin always uses the Windows-style frame.
@@ -51,6 +51,9 @@ scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad
   or dash is not a word.
 - **Links:** web addresses (`http`, `https`, `ftp`) and e-mail addresses are underlined and open with **⌘-click**
   (the pointer turns into a hand over them). Nothing else is ever opened. Switch it off in View > Clickable Links.
+- **Syntax highlighting:** **View > Syntax Highlighting** (off by default) colours the text of files in 20 languages (Swift, Python, JavaScript,
+  TypeScript, Rust, Go, C, C++, Java, Ruby, SQL, shell, JSON, YAML, TOML, HTML, CSS, Markdown, diff and Objective-C), chosen by the file's extension. It only
+  changes colours: the text is never touched. Light and dark follow the theme, and it is not used in large files.
 - **Lists that continue:** press Return on a `- item`, `* item` or `1. item` line and the next line starts with the next
   marker (`2. `), indentation kept. Press Return again on the empty item and the marker disappears. Switch it off in
   View > Continue Lists.
@@ -80,8 +83,8 @@ scroll bars, no rounded anything. It is inspired by [ForLoopCodes/legacy-notepad
 - **Light and dark:** follows macOS, or force either one from View > Appearance.
 - **Plugins:** small JavaScript programs that add commands, menu items, shortcuts and status bar items, run programs,
   read files and react to your text, and can reshape the window: sidebars, themes, a different title bar.
-  Off until you turn them on, with the permissions each one asks for shown first. **NoteCode** is a bundled plugin
-  that turns the app into a VSCode-style code editor. See [Plugins](#plugins).
+  Off until you turn them on, with the permissions each one asks for shown first. **NoteCode** is an example plugin
+  that turns the app into a VSCode-style code editor; it is not bundled, install it from the plugin downloads. See [Plugins](#plugins).
 - **Skins:** load real Winamp `.wsz` skins, or the app's own `.npsz` format, which adds pictures drawn for this app.
   Six original skins are included, and hovering one in the menu previews it. See [Skins](#skins).
 
@@ -173,7 +176,8 @@ Plugins let anyone change what Notepad4Mac does without touching the app. A plug
 They run on JavaScriptCore, which is part of macOS, so the app stays the same size, and no engine is started unless a
 plugin that needs one is turned on.
 
-- **NoteCode:** a code editor in the box: turn it on in *Plugins > Manage Plugins…* and the window gets an
+- **NoteCode:** a code editor as a plugin (not bundled: get it from the downloads below, or from [`Examples/Plugins/notecode`](Examples/Plugins/notecode)). Install it,
+  turn it on in *Plugins > Manage Plugins…* and the window gets an
   Explorer, Search and Run panel, tabs, line numbers, syntax colours for 20 languages, bracket matching, auto-indent,
   ⌘P, ⇧⌘P, ⇧⌘F, ⌘/ and the Dark+ and Light+ themes. It is made only from the public plugin API and can only touch
   the folders you open for it.
@@ -211,7 +215,7 @@ What the API covers today:
 | Interface | Status bar items, toasts, prompts, confirms, a fuzzy quick-pick list |
 | Layout | Sidebars, an activity bar and bottom and right panels drawn from a small view tree (text, lists, trees, inputs, buttons, tabs, even a web view), plus a tab strip for several documents per window (also in View > Tabs) |
 | Editor | Line numbers and gutter marks, decorations, current-line and bracket highlight, auto-indent and auto-close, syntax colours from JSON grammars (20 included) |
-| Looks | Colour themes with fonts and syntax colours, and window chrome: native or hidden title bar, no menu strip, status bar on top, borderless (layered over the built-in Zen Window) |
+| Looks | Colour themes with fonts and syntax colours, and window chrome: native or hidden title bar, no menu strip, status bar on top, borderless (layered over the built-in macOS View) |
 | Settings | A settings form drawn from `plugin.json`, per-plugin storage |
 | System (permission needed) | Files (optionally only in folders you open for the plugin), programs, `https` to named hosts, the clipboard |
 
@@ -242,7 +246,7 @@ Sources/Notepad4Mac/LargeFile/  The view for those files.
 Sources/Notepad4Mac/Plugins/  The plugin manager, its windows and the bridge from JavaScript to the app.
 Tests/NotepadCoreTests/ Swift Testing suites for the core.
 Resources/              App icon, the six bundled skins (.npsz), the notepad4mac launcher, Grammars/ (syntax
-                        colours) and Plugins/ (NoteCode).
+                        colours).
 Scripts/                build-app.sh, release.sh, bench-large.py (times the app on big files), plus make-icon.swift and make-skins.swift, which generate the icon and
                         the original skins from code.
 Examples/Plugins/       Small working plugins.
