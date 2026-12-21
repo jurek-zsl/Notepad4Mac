@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
 
 - **View > Syntax Highlighting:** a new setting, off by default, that colours the text of a file in one of 20 languages, chosen by its extension. It only
   changes colours. It needs no plugin, follows the light and dark theme and is not used in large files.

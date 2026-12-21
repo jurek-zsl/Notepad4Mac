@@ -215,7 +215,7 @@ What the API covers today:
 | Interface | Status bar items, toasts, prompts, confirms, a fuzzy quick-pick list |
 | Layout | Sidebars, an activity bar and bottom and right panels drawn from a small view tree (text, lists, trees, inputs, buttons, tabs, even a web view), plus a tab strip for several documents per window (also in View > Tabs) |
 | Editor | Line numbers and gutter marks, decorations, current-line and bracket highlight, auto-indent and auto-close, syntax colours from JSON grammars (20 included) |
-| Looks | Colour themes with fonts and syntax colours, and window chrome: native or hidden title bar, no menu strip, status bar on top, borderless (layered over the built-in Zen Window) |
+| Looks | Colour themes with fonts and syntax colours, and window chrome: native or hidden title bar, no menu strip, status bar on top, borderless (layered over the built-in macOS View) |
 | Settings | A settings form drawn from `plugin.json`, per-plugin storage |
 | System (permission needed) | Files (optionally only in folders you open for the plugin), programs, `https` to named hosts, the clipboard |
 
