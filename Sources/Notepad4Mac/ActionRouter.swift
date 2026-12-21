@@ -37,6 +37,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .tabs: AppSettings.tabs.toggle()
         case .clickableLinks: AppSettings.clickableLinks.toggle()
         case .continueLists: AppSettings.continueLists.toggle()
+        case .syntaxHighlighting: AppSettings.syntaxHighlighting.toggle()
         case .globalHotkey: (NSApp.delegate as? AppDelegate)?.setGlobalHotkey(!AppSettings.globalHotkey)
         case .clearRecent: NSDocumentController.shared.clearRecentDocuments(nil)
         case .skinDefault: SkinStore.shared.deselect()
@@ -139,6 +140,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .tabs: return AppSettings.tabs || PluginManager.shared.tabsEnabled
         case .clickableLinks: return AppSettings.clickableLinks
         case .continueLists: return AppSettings.continueLists
+        case .syntaxHighlighting: return AppSettings.syntaxHighlighting
         case .globalHotkey: return AppSettings.globalHotkey
         default: return false
         }
@@ -154,7 +156,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .zenWindow: return !SkinStore.shared.isActive          // a skin brings its own window frame
         case .tabs: return !PluginManager.shared.tabsEnabled         // a plugin that holds tabs on decides
         case .newTab, .nextTab, .previousTab: return (c?.tabsEnabled ?? false) && (action == .newTab || (c?.tabs.tabs.count ?? 0) > 1)
-        case .clickableLinks, .continueLists: return true
+        case .clickableLinks, .continueLists, .syntaxHighlighting: return true
         case .newWindow, .exit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder, .themeDefault,
              .pluginManager, .pluginInstall, .pluginOpenFolder, .pluginReload, .pluginLog: return true
         case .clearRecent: return !NSDocumentController.shared.recentDocumentURLs.isEmpty
@@ -215,7 +217,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
 
     private func isCheckable(_ action: AppAction) -> Bool {
         [.wordWrap, .statusBar, .appearanceSystem, .appearanceLight, .appearanceDark, .skinDefault, .skinShowArt, .themeDefault,
-         .zenWindow, .tabs, .clickableLinks, .continueLists, .autoUpdates, .alwaysOnTop, .reopenLastFiles, .globalHotkey].contains(action)
+         .zenWindow, .tabs, .clickableLinks, .continueLists, .syntaxHighlighting, .autoUpdates, .alwaysOnTop, .reopenLastFiles, .globalHotkey].contains(action)
     }
 
     func buildMainMenu() -> NSMenu {

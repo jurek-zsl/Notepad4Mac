@@ -113,8 +113,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         (textView as? ArtTextView)?.linkController.schedule()
     }
 
-    /// View > Clickable Links and Continue Lists.
-    @objc private func editingSettingsChanged() { applyEditingSettings() }
+    /// View > Clickable Links, Continue Lists and Syntax Highlighting.
+    @objc private func editingSettingsChanged() { applyEditingSettings(); updateSyntax() }
 
     private func applyEditingSettings() {
         guard let art = textView as? ArtTextView else { return }
@@ -160,7 +160,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextSt
         let registry = GrammarStore.shared.registry
         let grammar: SyntaxGrammar?
         switch languageOverride {
-        case .none: grammar = PluginManager.shared.isOn(.syntaxHighlighting) ? registry.grammar(forExtension: fileExtension) : nil
+        case .none: grammar = AppSettings.syntaxHighlighting || PluginManager.shared.isOn(.syntaxHighlighting) ? registry.grammar(forExtension: fileExtension) : nil
         case .some(.none): grammar = nil
         case let .some(.some(id)): grammar = registry.grammar(forLanguage: id)
         }

@@ -33,7 +33,8 @@ enum AppSettings {
         set { set(newValue, forKey: "globalHotkey") }
     }
 
-    /// On unless switched off: real macOS title bar, no menu strip, status bar on top. Off is the Windows-style frame.
+    /// View > macOS View. On unless switched off: real macOS title bar, no menu strip, status bar on top. Off is the Windows-style frame.
+    /// (It was called Zen Window before 1.6.0; the saved setting keeps its old key.)
     static var zenWindow: Bool {
         get { flag("zenWindow", default: true) }
         set { set(newValue, forKey: "zenWindow") }
@@ -43,6 +44,12 @@ enum AppSettings {
     static var tabs: Bool {
         get { flag("tabs", default: false) }
         set { set(newValue, forKey: "tabs") }
+    }
+
+    /// Off unless switched on: files with a known extension (Swift, Python, JSON, Markdown…) get syntax colours. Only colours: the text is untouched.
+    static var syntaxHighlighting: Bool {
+        get { flag("syntaxHighlighting", default: false) }
+        set { set(newValue, forKey: "syntaxHighlighting") }
     }
 
     /// On unless switched off: web and mail addresses in the text are underlined and ⌘-click opens them.
