@@ -97,3 +97,48 @@ public struct ArtPlacement: Equatable, Sendable {
         return ArtFrame(x: min(max(x0 + offsetX, 0), areaWidth - w), y: min(max(y0 + offsetY, 0), areaHeight - h), width: w, height: h)
     }
 }
+
+/// A skin picture's size in pixels and where it wants to go.
+public struct ArtPicture: Equatable, Sendable {
+    public var width, height: Int
+    public var placement: ArtPlacement
+
+    public init(width: Int, height: Int, placement: ArtPlacement) {
+        self.width = width
+        self.height = height
+        self.placement = placement
+    }
+}
+
+/// What became of one picture.
+public enum ArtResult: Equatable, Sendable {
+    /// Drawn here, in the text view's (flipped) coordinates.
+    case shown(CGRect)
+    /// The text area is too small for the picture and its margins.
+    case tooSmall
+    /// It would cover this picture, which was placed first.
+    case overlaps(ArtCorner)
+}
+
+/// Places a skin's pictures in the text area.
+public enum ArtLayout {
+    /// Corners first so they win, then the centre watermark; a picture that would overlap one already placed is left out.
+    public static let order: [ArtCorner] = [.topLeft, .topRight, .bottomLeft, .bottomRight, .center]
+
+    /// Fixed pictures go in the visible area, scrolling ones in the whole document, so they move with the text.
+    public static func place(_ pictures: [ArtCorner: ArtPicture], visible: CGRect, document: CGRect) -> [ArtCorner: ArtResult] {
+        var results: [ArtCorner: ArtResult] = [:]
+        var placed: [(ArtCorner, CGRect)] = []
+        for slot in order {
+            guard let picture = pictures[slot] else { continue }
+            let area = picture.placement.scrolls ? document : visible
+            guard let f = picture.placement.frame(spriteWidth: picture.width, spriteHeight: picture.height,
+                                                  areaWidth: Int(area.width), areaHeight: Int(area.height)) else { results[slot] = .tooSmall; continue }
+            let r = CGRect(x: area.minX + CGFloat(f.x), y: area.minY + CGFloat(f.y), width: CGFloat(f.width), height: CGFloat(f.height))
+            if let other = placed.first(where: { $0.1.intersects(r) }) { results[slot] = .overlaps(other.0); continue }
+            placed.append((slot, r))
+            results[slot] = .shown(r)
+        }
+        return results
+    }
+}

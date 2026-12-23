@@ -25,8 +25,8 @@ final class SkinArt {
     /// its own (used as made); for a `.wsz` they are Winamp's player picture (top right) and equaliser picture (bottom
     /// right) with the skin's own UI stripped out.
     let corners: [ArtCorner: Sprite]
-    /// Where each picture goes (anchor, offsets, scale, scrolling). Only `.npsz` skins can change the defaults.
-    let placements: [ArtCorner: ArtPlacement]
+    /// The size of each picture and where it goes (anchor, offsets, scale, scrolling). Only `.npsz` skins can change the defaults.
+    let pictures: [ArtCorner: ArtPicture]
     /// How strongly the pictures show, 0...1.
     let strength: CGFloat
     var hasBackdrop: Bool { !corners.isEmpty }
@@ -73,8 +73,10 @@ final class SkinArt {
             strength = CGFloat(package.artStrength ?? 60) / 100
         }
         corners = pictures
-        placements = package.format == .npsz ? package.artPlacements
-            : Dictionary(uniqueKeysWithValues: ArtCorner.allCases.map { ($0, ArtPlacement(slot: $0, ini: nil)) })
+        self.pictures = Dictionary(uniqueKeysWithValues: pictures.map { slot, sprite in
+            (slot, ArtPicture(width: sprite.image.width, height: sprite.image.height,
+                              placement: package.format == .npsz ? package.artPlacements[slot]! : ArtPlacement(slot: slot, ini: nil)))
+        })
         menuTile = package.npMenuBMP.flatMap(Self.decode).map(Sprite.init)
         statusTile = package.npStatusBMP.flatMap(Self.decode).map(Sprite.init)
     }

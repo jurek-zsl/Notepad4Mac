@@ -32,9 +32,6 @@ final class ArtTextView: NSTextView {
         return true
     }
 
-    /// Corners first so they win, then the centre watermark; a picture that would overlap one already placed is left out.
-    private static let drawOrder: [ArtCorner] = [.topLeft, .topRight, .bottomLeft, .bottomRight, .center]
-
     /// Plugin-controlled editing aids (`n4m.editor.setOption`).
     var highlightsCurrentLine = false { didSet { if oldValue != highlightsCurrentLine { needsDisplay = true } } }
     var autoIndent = false
@@ -177,16 +174,10 @@ final class ArtTextView: NSTextView {
     static func drawArt(visible v: NSRect, document: NSRect) {
         guard let art = SkinStore.shared.art, SkinStore.shared.showsArt, art.hasBackdrop else { return }
         let strength = strengthOverride ?? art.strength
-        var placed: [NSRect] = []
-        for slot in drawOrder {
-            guard let sprite = art.corners[slot], let placement = art.placements[slot] else { continue }
-            let area = placement.scrolls ? document : v
-            guard let f = placement.frame(spriteWidth: Int(sprite.size.width), spriteHeight: Int(sprite.size.height),
-                                          areaWidth: Int(area.width), areaHeight: Int(area.height)) else { continue }   // too small a window: show nothing
-            let r = NSRect(x: area.minX + CGFloat(f.x), y: area.minY + CGFloat(f.y), width: CGFloat(f.width), height: CGFloat(f.height))   // flipped view: minY is the top
-            guard !placed.contains(where: { $0.intersects(r) }) else { continue }   // never two pictures on top of each other
-            placed.append(r)
-            Crisp.sprite(sprite, at: r.origin, alpha: strength, scale: placement.scale)
+        let results = ArtLayout.place(art.pictures, visible: v, document: document)
+        for slot in ArtLayout.order {
+            guard case .shown(let r) = results[slot], let sprite = art.corners[slot], let picture = art.pictures[slot] else { continue }
+            Crisp.sprite(sprite, at: r.origin, alpha: strength, scale: picture.placement.scale)
         }
     }
 }

@@ -149,3 +149,34 @@ enum BMPFixture {
         #expect(p.pleditIni?.color("Normal") == RGB(hex: 0xFFFFFF))
     }
 }
+
+@Suite struct SkinFromFilesTests {
+    private let folder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Skins")
+
+    @Test func aSkinFromFilesEqualsTheZip() throws {
+        for skin in ["Amber", "Blueprint", "Midnight", "Paper", "Phosphor", "Sakura"] {
+            let data = try Data(contentsOf: folder.appendingPathComponent("\(skin).npsz"))
+            let zip = try ZipArchive(data: data)
+            let files = Dictionary(uniqueKeysWithValues: try zip.entryNames.filter { !$0.hasSuffix("/") }.map { ($0, try zip.contents(of: $0)) })
+            let a = try SkinPackage(archiveData: data, format: .npsz), b = try SkinPackage(files: files)
+            #expect(b.format == .npsz && a.name == b.name && a.author == b.author && a.artStrength == b.artStrength, "\(skin)")
+            #expect(a.pleditBMP == b.pleditBMP && a.titlebarBMP == b.titlebarBMP && a.npMenuBMP == b.npMenuBMP && a.npStatusBMP == b.npStatusBMP)
+            #expect(a.art == b.art && !b.art.isEmpty && a.artPlacements == b.artPlacements && a.fonts == b.fonts, "\(skin)")
+            #expect(a.theme(fallback: .light) == b.theme(fallback: .light))
+        }
+    }
+
+    @Test func filesMatchWithoutCase() throws {
+        #expect(try SkinPackage(files: ["Notepad.TXT": Data("Name=X".utf8), "notes.md": Data()]).name == "X")
+        #expect(throws: SkinError.notASkin) { try SkinPackage(files: ["notes.md": Data()]) }
+        #expect(throws: SkinError.badBitmap) { try SkinPackage(files: ["art-center.png": Data("no".utf8)]) }
+    }
+
+    @Test func theShallowestNameWins() {
+        let index = SkinFileIndex(names: ["deep/er/Notepad.txt", "skin/notepad.TXT", "folder/", "skin\\PLEDIT.txt"])
+        #expect(index["notepad.txt"] == "skin/notepad.TXT")
+        #expect(index["pledit.txt"] == "skin\\PLEDIT.txt")
+        #expect(index[""] == nil && index["folder"] == nil)
+    }
+}

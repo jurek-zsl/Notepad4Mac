@@ -60,18 +60,6 @@ public struct ExplainedTheme: Sendable {
     public let theme: Theme
     public let origins: [ThemeColor: ColorOrigin]
     public let notes: [SkinColorNote]
-
-    /// The colours a key changes, including those worked out from them.
-    public func colors(from key: SkinKeyRef) -> [ThemeColor] {
-        func comes(_ color: ThemeColor) -> Bool {
-            switch origins[color] {
-            case .key(let own): return own == key
-            case .derived(let sources): return sources.contains(where: comes)
-            case .base, nil: return false
-            }
-        }
-        return ThemeColor.allCases.filter(comes)
-    }
 }
 
 /// Turns a skin's colour files into a full `Theme`. Anything missing, garbled or unreadable falls back to `fallback`.
@@ -136,7 +124,8 @@ public enum SkinPalette {
             case .statusText: return set([(.notepad, "StatusFG")]) ?? (menuText.color, .derived(from: [.menuText]))
             }
         }
-        let choices = Dictionary(uniqueKeysWithValues: ThemeColor.allCases.map { ($0, choice($0)) })
-        return ExplainedTheme(theme: Theme { choices[$0]!.color }, origins: choices.mapValues(\.origin), notes: notes)
+        var origins: [ThemeColor: ColorOrigin] = [:]
+        for color in ThemeColor.allCases { origins[color] = choice(color).origin }
+        return ExplainedTheme(theme: Theme { choice($0).color }, origins: origins, notes: notes)
     }
 }

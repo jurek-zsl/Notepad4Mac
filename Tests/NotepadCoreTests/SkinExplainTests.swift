@@ -65,8 +65,6 @@ private struct Seeded: RandomNumberGenerator {
         #expect(x.origins[.hover] == .key(.init(file: .pledit, name: "SelectedBG")))
         #expect(x.origins[.scrollThumb] == .derived(from: [.page, .pageText]))
         #expect(x.origins[.closeHover] == .base)
-        #expect(x.colors(from: .init(file: .notepad, name: "MenuBG")).contains(.statusBar))
-        #expect(x.colors(from: .init(file: .pledit, name: "SelectedBG")) == [.hover, .selection])
         #expect(x.notes.isEmpty)
     }
 
