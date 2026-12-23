@@ -9,6 +9,8 @@ import NotepadCore
 ///   DEVKIT_TOOLSNAP=/a.png         write a picture of the tools window two seconds after the start, then quit
 ///   DEVKIT_DO=/script.txt          run its lines one after another (see `run`) and write what happened to /script.txt.out
 enum DevKitHooks {
+    /// Stands in for the key window during a check.
+    static var keyWindow: NSWindow?
     private static var snapScript: DevKitScript?
 
     static func install() {
@@ -99,6 +101,14 @@ final class DevKitScript {
             let p = value.components(separatedBy: "|")
             write("use: \(value) \(ToolsWindowController.shared.inspector.use(p[0], p[1]))")
         case "steps": write("steps: level \(devKit.texts?.undo.groupingLevel ?? -1) unsaved \(devKit.project?.unsaved.sorted() ?? []) \(devKit.texts?.view(for: value).string.components(separatedBy: .newlines).prefix(5).joined(separator: " / ") ?? "")")
+        case "type": ToolsWindowController.shared.frontEditor.map { $0.textView.insertText(value, replacementRange: $0.textView.selectedRange()) }
+        case "code": write("code: \(ToolsWindowController.shared.selectedFile ?? "") \(ToolsWindowController.shared.frontEditor?.report ?? "no editor")")
+        case "front": DevKitHooks.keyWindow = value == "tools" ? ToolsWindowController.shared.window : nil   // the app need not be in front for this
+        case "respond": write("respond: \(value) \(ToolsWindowController.shared.window?.firstResponder?.tryToPerform(Selector(value), with: nil) ?? false)")
+        case "keys":     // a menu shortcut: s, w, f
+            if let window = ToolsWindowController.shared.window, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: value, charactersIgnoringModifiers: value, isARepeat: false, keyCode: ["s": 1, "f": 3, "w": 13][value] ?? 0) { write("keys: \(value) \(NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false)") }
+        case "windows": write("windows: tools \(ToolsWindowController.shared.window?.isVisible ?? false) find bar \(ToolsWindowController.shared.frontEditor?.scrollView.isFindBarVisible ?? false)")
         case "undo": devKit.texts?.undo.undo()
         case "redo": devKit.texts?.undo.redo()
         case "inspected": write(Inspect.shared.report + " preview visible: \(devKit.preview?.window?.isVisible ?? false) menu open: \(devKit.preview?.menuStrip.openPanelForDebug != nil)")

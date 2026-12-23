@@ -445,12 +445,35 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     // MARK: menu
 
     /// Actions of the app's own menus that mean the project here. Returns false for all others.
+    /// The tools or welcome window if it is in front, and the code editor that is open in it.
+    private var frontTool: (window: NSWindow, editor: CodeEditor?)? {
+        guard let front = DevKitHooks.keyWindow ?? NSApp.keyWindow else { return nil }
+        if front === ToolsWindowController.shared.window { return (front, ToolsWindowController.shared.frontEditor) }
+        return front === WelcomeWindow.shared.window ? (front, nil) : nil
+    }
+
+    /// Whether a menu item can be used while a DevKit window is in front; nil if that makes no difference to it.
+    func enables(_ action: AppAction) -> Bool? {
+        guard let (_, editor) = frontTool else { return nil }
+        switch action {
+        case .save: return !(project?.unsaved.isEmpty ?? true)
+        case .closeWindow, .undo, .redo, .cut, .copy, .paste, .delete, .selectAll: return true
+        case .find, .replace, .findNext: return editor != nil
+        case .saveAs, .print, .timeDate, .goTo: return false   // these would act on the sample text behind this window
+        default: return nil
+        }
+    }
+
     func handles(_ action: AppAction) -> Bool {
         // A DevKit window in front gets the actions that would otherwise go to the preview behind it.
-        if let front = NSApp.keyWindow, front === ToolsWindowController.shared.window || front === WelcomeWindow.shared.window {
+        if let (front, editor) = frontTool {
             switch action {
-            case .save: save()
+            case .save: if editor != nil, let file = ToolsWindowController.shared.selectedFile { save([file]) } else { save() }
             case .closeWindow: front.performClose(nil)
+            case .find: editor?.find(.showFindInterface)
+            case .replace: editor?.find(.showReplaceInterface)
+            case .findNext: editor?.find(.nextMatch)
+            case .undo, .redo, .cut, .copy, .paste, .delete, .selectAll: NSApp.sendAction(Selector("\(action.rawValue):"), to: nil, from: nil)
             default: return false
             }
             return true

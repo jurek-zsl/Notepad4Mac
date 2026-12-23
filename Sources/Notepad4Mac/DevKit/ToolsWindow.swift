@@ -14,6 +14,7 @@ final class ToolsWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private let stage = NSView()
     private let picture = PicturePane()
     let inspector = InspectorPane()
+    let code = CodePane()
     private let hint = NSTextField(labelWithString: "Select a file.")
     private let problems = ProblemsPane()
     private let look = NSPopUpButton()
@@ -237,7 +238,14 @@ final class ToolsWindowController: NSWindowController, NSWindowDelegate, NSToolb
         tabs.selectedSegment = Tab.file.rawValue
         refresh()
         showWindow(nil)
+        if let range, let editor = frontEditor {
+            window?.layoutIfNeeded()
+            editor.reveal(range)
+        }
     }
+
+    /// The text file that is shown now.
+    var frontEditor: CodeEditor? { code.superview === stage ? code.editor : nil }
 
     @objc private func tabClicked() { showStage() }
 
@@ -250,6 +258,9 @@ final class ToolsWindowController: NSWindowController, NSWindowDelegate, NSToolb
             view = picture
         } else if tabs.selectedSegment == Tab.inspector.rawValue {
             view = inspector
+        } else if let file = selectedFile {
+            code.show(file)
+            view = code
         } else {
             view = hint
         }
@@ -298,6 +309,8 @@ final class ToolsWindowController: NSWindowController, NSWindowDelegate, NSToolb
 enum SystemLook {
     /// The debug hook sets this to look at the other one.
     static var forced: Bool? { didSet { apply() } }
+    static let didChange = Notification.Name("Notepad4Mac.systemLookDidChange")
+    static var isDark: Bool { forced ?? (UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark") }
     private static var windows: [NSWindow] = []
     private static var isObserving = false
 
@@ -310,8 +323,8 @@ enum SystemLook {
     }
 
     private static func apply() {
-        let isDark = forced ?? (UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark")
         for window in windows { window.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua) }
+        NotificationCenter.default.post(name: didChange, object: nil)
     }
 }
 

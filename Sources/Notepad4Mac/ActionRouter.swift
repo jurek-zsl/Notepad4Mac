@@ -151,6 +151,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
 
     func isEnabled(_ action: AppAction, in controller: NotepadWindowController?) -> Bool {
         #if DEVKIT
+        if let enabled = DevKitController.shared.enables(action) { return enabled }
         if DevKitController.shared.project != nil, [.skinDefault, .skinInstall, .skinOpenFolder].contains(action) { return false }
         #endif
         let c = controller ?? activeController

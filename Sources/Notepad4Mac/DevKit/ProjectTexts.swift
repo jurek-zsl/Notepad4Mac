@@ -9,11 +9,8 @@ final class ProjectTexts: NSObject, NSTextViewDelegate {
     let undo = UndoManager()
     /// A text was changed, by typing, by the inspector or by undo.
     var onChange: ((_ name: String, _ byInspector: Bool) -> Void)?
-    /// Makes the text view of a file; the code editor sets the one with line numbers and colours.
-    var makeView: () -> NSTextView = { NSTextView(usingTextLayoutManager: false) }   // TextKit 2 does not report what undo changes
-
     private let project: SkinProject
-    private var views: [String: NSTextView] = [:]
+    private var editors: [String: CodeEditor] = [:]
     private var isInspecting = false, isReloading = false
     /// The last change of the inspector: more of the same within a second becomes one undo step with it.
     private var lastStep: (name: String, time: Date)?
@@ -23,28 +20,21 @@ final class ProjectTexts: NSObject, NSTextViewDelegate {
         super.init()
     }
 
-    func view(for name: String) -> NSTextView {
-        if let view = views[name] { return view }
-        let view = makeView()
-        view.isRichText = false
-        view.allowsUndo = true
-        view.isAutomaticQuoteSubstitutionEnabled = false
-        view.isAutomaticDashSubstitutionEnabled = false
-        view.isAutomaticTextReplacementEnabled = false
-        view.isAutomaticSpellingCorrectionEnabled = false
-        view.isAutomaticLinkDetectionEnabled = false
-        view.isContinuousSpellCheckingEnabled = false
-        view.smartInsertDeleteEnabled = false
-        view.string = project.text(of: name)?.string ?? ""
-        view.delegate = self
-        views[name] = view
-        return view
+    func editor(for name: String) -> CodeEditor {
+        if let editor = editors[name] { return editor }
+        let editor = CodeEditor(project.text(of: name)?.string ?? "")
+        editor.textView.delegate = self
+        editors[name] = editor
+        return editor
     }
+
+    func view(for name: String) -> NSTextView { editor(for: name).textView }
+
 
     /// Changes values. `step` names what is being changed.
     func change(_ edits: [(name: String, edit: TextEdit)], step: String) {
         guard !edits.isEmpty else { return }
-        views.values.forEach { $0.breakUndoCoalescing() }
+        editors.values.forEach { $0.textView.breakUndoCoalescing() }
         undo.closeGroups()
         if let last = lastStep, last.name == step, Date().timeIntervalSince(last.time) < 1, undo.canUndo { undo.undo() }
         // One change can be several edits, and in more than one file. The marks around them make undo and redo count as the inspector's work too.
@@ -77,8 +67,8 @@ final class ProjectTexts: NSObject, NSTextViewDelegate {
     func reload() {
         isReloading = true
         defer { isReloading = false }
-        for (name, view) in views {
-            let text = project.text(of: name)?.string ?? ""
+        for (name, editor) in editors {
+            let view = editor.textView, text = project.text(of: name)?.string ?? ""
             guard view.string != text else { continue }
             let selection = view.selectedRange()
             view.string = text
@@ -93,7 +83,7 @@ final class ProjectTexts: NSObject, NSTextViewDelegate {
     func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
     func textDidChange(_ notification: Notification) {
-        guard !isReloading, let view = notification.object as? NSTextView, let name = views.first(where: { $0.value === view })?.key else { return }
+        guard !isReloading, let view = notification.object as? NSTextView, let name = editors.first(where: { $0.value.textView === view })?.key else { return }
         if !isInspecting { lastStep = nil }
         onChange?(name, isInspecting)
     }

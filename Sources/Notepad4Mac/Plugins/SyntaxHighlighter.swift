@@ -47,6 +47,17 @@ final class GrammarStore: @unchecked Sendable {
     }
 }
 
+/// The colours an editor is drawn with: the app's own, or fixed ones in a window that must not follow the look being made.
+struct EditorPalette {
+    var page, pageText, border: RGB
+    var extras: ThemeExtras
+
+    static var app: EditorPalette {
+        let theme = AppearanceManager.shared.theme
+        return EditorPalette(page: theme.page, pageText: theme.pageText, border: theme.border, extras: AppearanceManager.shared.extras)
+    }
+}
+
 /// Colours the visible lines of one editor. Line states (which block comment or string is open at the start of each line) are kept
 /// from the top down to where the user is looking and thrown away below an edit; work on lines nobody sees is only done on the way
 /// to a line that is visible, a few milliseconds per turn of the run loop. The colours go to the editor's DecorationController as the
@@ -58,6 +69,7 @@ final class SyntaxHighlighter {
 
     private weak var textView: NSTextView?
     private let decorations: DecorationController
+    private let palette: () -> EditorPalette
     private(set) var grammar: SyntaxGrammar?
     private var states: [LineState] = [LineState()]   // states[i] is the state at the start of line i + 1
     private var index: LineIndex?
@@ -66,7 +78,11 @@ final class SyntaxHighlighter {
     /// NOTEPAD_SYNTAXSTATS=1 logs how long each pass took (for measuring big files).
     private static let logsStats = ProcessInfo.processInfo.environment["NOTEPAD_SYNTAXSTATS"] != nil
 
-    init(textView: NSTextView, decorations: DecorationController) { self.textView = textView; self.decorations = decorations }
+    init(textView: NSTextView, decorations: DecorationController, palette: @escaping () -> EditorPalette = { .app }) {
+        self.textView = textView
+        self.decorations = decorations
+        self.palette = palette
+    }
 
     func setGrammar(_ g: SyntaxGrammar?) {
         guard g?.language != grammar?.language || (g == nil) != (grammar == nil) else { return }
@@ -98,8 +114,8 @@ final class SyntaxHighlighter {
 
     private func color(_ scope: String) -> NSColor? {
         if let known = colors[scope] { return known }
-        let t = AppearanceManager.shared.theme
-        let c = SyntaxPalette.color(scope: scope, extras: AppearanceManager.shared.extras, page: t.page, pageText: t.pageText)?.nsColor
+        let p = palette()
+        let c = SyntaxPalette.color(scope: scope, extras: p.extras, page: p.page, pageText: p.pageText)?.nsColor
         colors[scope] = .some(c)
         return c
     }
