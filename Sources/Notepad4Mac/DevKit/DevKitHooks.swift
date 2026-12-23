@@ -6,9 +6,17 @@ import NotepadCore
 /// Hooks for checking the DevKit without a person. They do nothing unless their variable is set.
 ///   DEVKIT_OPEN=/folder            open this project instead of the welcome window
 ///   DEVKIT_SUPPORT=/folder         keep the DevKit's own files there; DEVKIT_EVERYDAYSUPPORT=/folder does the same for the everyday app's
+///   DEVKIT_TOOLSNAP=/a.png         write a picture of the tools window two seconds after the start, then quit
 ///   DEVKIT_DO=/script.txt          run its lines one after another (see `run`) and write what happened to /script.txt.out
 enum DevKitHooks {
+    private static var snapScript: DevKitScript?
+
     static func install() {
+        if let path = ProcessInfo.processInfo.environment["DEVKIT_TOOLSNAP"] {
+            let script = DevKitScript(lines: ["wait=1.2", "toolsnap=\(path)", "quit"], output: path + ".out")
+            snapScript = script
+            Timer.scheduledTimer(withTimeInterval: 0.8, repeats: false) { _ in script.next() }
+        }
         guard let path = ProcessInfo.processInfo.environment["DEVKIT_DO"], let text = try? String(contentsOfFile: path, encoding: .utf8) else { return }
         let script = DevKitScript(lines: text.split(separator: "\n").map(String.init), output: path + ".out")
         DevKitDialogs.script = script
@@ -74,6 +82,11 @@ final class DevKitScript {
             write("menu strip: \(t.menuStrip.hexText) skin: \(SkinStore.shared.isActive) welcome: \(WelcomeWindow.shared.isVisible) recent: \(devKit.recentProjects.map { ($0 as NSString).lastPathComponent })")
             for p in devKit.problems { write("problem: \(p.severity) \(p.file ?? "-"):\(p.line ?? 0) \(p.message)") }
         case "snap": snapshot(devKit.preview?.window, to: value)
+        case "toolsnap": snapshot(ToolsWindowController.shared.window, to: value)
+        case "toolslook": SystemLook.forced = value == "dark"
+        case "reveal":   // <file> or <file>|<from>|<to>
+            let p = value.components(separatedBy: "|")
+            ToolsWindowController.shared.reveal(file: p[0], range: p.count == 3 ? Int(p[1])!..<Int(p[2])! : nil)
         case "welcomesnap": snapshot(WelcomeWindow.shared.window, to: value)
         case "newskinsnap":   // the real New Skin form, which is then cancelled
             let script = DevKitDialogs.script

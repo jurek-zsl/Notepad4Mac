@@ -163,6 +163,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         remember(project.folder)
         WelcomeWindow.shared.close()
         updatePreview()
+        ToolsWindowController.shared.show()
     }
 
     private func remember(_ folder: URL) {
@@ -242,6 +243,53 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         }
     }
 
+    // MARK: packing and installing
+
+    /// The skin as one file, after saving what is not saved. Nil if the user cancelled or something is wrong, which has been said.
+    private func packed(for purpose: String) -> PackedSkin? {
+        guard let project else { return nil }
+        if !project.unsaved.isEmpty {
+            let files = project.unsaved.sorted().joined(separator: ", ")
+            guard DevKitDialogs.ask("Save the changes before \(purpose)?", "Not saved yet: \(files)", ["Save", "Cancel"]) == 0, save() else { return nil }
+        }
+        do {
+            return try SkinPacker.pack(files: project.files, oversized: project.oversized, unused: project.unused, skipped: project.skipped)
+        } catch {
+            DevKitDialogs.show(error, "The skin cannot be packed.")
+            return nil
+        }
+    }
+
+    private func leftOutText(_ skin: PackedSkin) -> String {
+        guard !skin.leftOut.isEmpty else { return "" }
+        let more = skin.leftOut.count - 10
+        return "Left out, because a skin does not use them: " + skin.leftOut.prefix(10).joined(separator: ", ") + (more > 0 ? " and \(more) more." : ".")
+    }
+
+    @objc func pack() {
+        guard let project, let skin = packed(for: "packing") else { return }
+        let proposed = "\(project.name).\(SkinFormat.npsz.fileExtension)"
+        guard var url = DevKitDialogs.save("Everyone who opens this file in Notepad4Mac gets the skin.", name: proposed, in: project.folder.deletingLastPathComponent(), button: "Pack") else { return }
+        do {
+            if url.pathExtension.lowercased() != SkinFormat.npsz.fileExtension { url.appendPathExtension(SkinFormat.npsz.fileExtension) }
+            _ = try SkinPacker.fileName(for: url.deletingPathExtension().lastPathComponent)
+            try skin.data.write(to: url, options: .atomic)
+            if DevKitDialogs.ask("“\(url.lastPathComponent)” is ready.", leftOutText(skin), ["Show in Finder", "Done"]) == 0 { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        } catch { DevKitDialogs.show(error, "The package could not be saved.") }
+    }
+
+    @objc func install() {
+        guard let project, let skin = packed(for: "installing") else { return }
+        let folder = AppPaths.everydaySupport.appendingPathComponent("Skins", isDirectory: true)
+        do {
+            do { _ = try SkinInstaller.install(skin, name: project.name, into: folder, replace: false) } catch CocoaError.fileWriteFileExists {
+                guard DevKitDialogs.ask("Replace the skin “\(project.name)” in Notepad4Mac?", "A skin with this name is already installed.", ["Replace", "Cancel"]) == 0 else { return }
+                _ = try SkinInstaller.install(skin, name: project.name, into: folder, replace: true)
+            }
+            DevKitDialogs.ask("“\(project.name)” is installed.", ["Choose it in Notepad4Mac under View > Skins.", leftOutText(skin)].filter { !$0.isEmpty }.joined(separator: "\n\n"))
+        } catch { DevKitDialogs.show(error, "The skin could not be installed.") }
+    }
+
     // MARK: changes made by other programs
 
     private func lookForOutsideChanges() {
@@ -298,6 +346,15 @@ final class DevKitController: NSObject, NSMenuItemValidation {
 
     /// Actions of the app's own menus that mean the project here. Returns false for all others.
     func handles(_ action: AppAction) -> Bool {
+        // A DevKit window in front gets the actions that would otherwise go to the preview behind it.
+        if let front = NSApp.keyWindow, front === ToolsWindowController.shared.window || front === WelcomeWindow.shared.window {
+            switch action {
+            case .save: save()
+            case .closeWindow: front.performClose(nil)
+            default: return false
+            }
+            return true
+        }
         guard let project, action == .save, let active = ActionRouter.shared.activeController, isSample(active.doc, in: active) else { return false }
         if !project.unsaved.isEmpty { save() }
         return true
@@ -313,14 +370,26 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         add("New Skin…", #selector(newSkin))
         add("Open…", #selector(openProject))
         menu.addItem(.separator())
+        add("Show Tools", #selector(showTools))
         add("Show Preview", #selector(showPreview))
         menu.addItem(.separator())
         add("Reload", #selector(reload), "r")
+        menu.addItem(.separator())
+        add("Pack…", #selector(pack), "p")
+        add("Install in Notepad4Mac…", #selector(install))
         let item = NSMenuItem(title: "DevKit", action: nil, keyEquivalent: "")
         item.submenu = menu
         return item
     }
 
-    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action == #selector(reload) ? project != nil : true }
+    @objc private func showTools() { ToolsWindowController.shared.show() }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(reload), #selector(showTools): return project != nil
+        case #selector(pack), #selector(install): return project != nil && !problems.contains { $0.severity == .error }
+        default: return true
+        }
+    }
 }
 #endif

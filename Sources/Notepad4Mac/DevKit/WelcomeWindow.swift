@@ -17,6 +17,8 @@ final class WelcomeWindow: NSWindowController {
         window.isReleasedWhenClosed = false
         super.init(window: window)
 
+        SystemLook.follow(window)
+
         let title = NSTextField(labelWithString: "Make a skin")
         title.font = .systemFont(ofSize: 22, weight: .semibold)
         let detail = NSTextField(wrappingLabelWithString: "A skin is a folder with text files and pictures. Change them here and see the result at once.")
