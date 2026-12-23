@@ -16,3 +16,9 @@ final class SkinEdgeView: ThemedView {
         Crisp.tile(tile, in: bounds, axis: .vertical)
     }
 }
+
+#if DEVKIT
+extension SkinEdgeView: PartReporting {
+    var previewParts: [PreviewPart] { [PreviewPart(id: .leftEdge, rect: bounds)] }
+}
+#endif

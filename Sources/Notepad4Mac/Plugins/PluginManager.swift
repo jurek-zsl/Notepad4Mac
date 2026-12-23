@@ -105,9 +105,20 @@ final class PluginManager {
 
     var pluginsFolder: URL {
         if let dir = env["NOTEPAD_PLUGINSDIR"] { return URL(fileURLWithPath: dir, isDirectory: true) }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent("Notepad4Mac/Plugins", isDirectory: true)
+        return AppPaths.support.appendingPathComponent("Plugins", isDirectory: true)
     }
+
+    #if DEVKIT
+    /// The theme or plugin that is being made. While it is set, it is the only one there is, and it runs right from its folder.
+    var projectFolder: URL? { didSet { if projectFolder != oldValue { reload() } } }
+
+    /// Starts the project again if its files changed or it is not running.
+    func refreshProject() {
+        if let id = plugins.first?.id, started.contains(id), !isQuarantined(id) { checkForEdits() } else { reload() }
+    }
+
+    func runtimeState(of id: String) -> PluginRuntimeState? { runtimes[id]?.state }
+    #endif
 
     /// Plugins that ship inside the app are copied to the plugins folder once, so people can read and edit them (they stay off).
     private func seedBundledPlugins() {
@@ -139,10 +150,16 @@ final class PluginManager {
     /// Stops every plugin, reads the folder again and starts the enabled ones.
     func reload() {
         stopAll()
+        #if DEVKIT
+        if projectFolder != nil { managerLog = [] }   // the log is about the files as they are now
+        #endif
         scan()
         for plugin in plugins where plugin.manifest != nil && isEnabled(plugin.id) { startPlugin(plugin) }
         rebuild()
         updateReloadTimer()
+        #if DEVKIT
+        if projectFolder != nil { DevKitController.shared.pluginWasReloaded() }
+        #endif
     }
 
     private func stopAll() {
@@ -159,9 +176,12 @@ final class PluginManager {
     private func scan() {
         plugins = []
         let fm = FileManager.default
-        let folders = ((try? fm.contentsOfDirectory(at: pluginsFolder, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+        var folders = ((try? fm.contentsOfDirectory(at: pluginsFolder, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
             .filter { !$0.lastPathComponent.hasPrefix(".") && (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        #if DEVKIT
+        if let projectFolder { folders = [projectFolder] }
+        #endif
         var seen: Set<String> = []
         for folder in folders {
             var plugin = InstalledPlugin(folder: folder)
@@ -223,11 +243,19 @@ final class PluginManager {
 
     func isEnabled(_ id: String) -> Bool {
         if safeMode { return false }
+        #if DEVKIT
+        if projectFolder != nil { return true }
+        #endif
         if let envEnabled { return envEnabled.contains(id) }
         return (UserDefaults.standard.stringArray(forKey: Self.enabledKey) ?? []).contains(id)
     }
 
-    private func isGranted(_ manifest: PluginManifest) -> Bool { envEnabled != nil || consent.isGranted(manifest) }
+    private func isGranted(_ manifest: PluginManifest) -> Bool {
+        #if DEVKIT
+        if projectFolder != nil { return DevKitController.shared.mayRun(manifest) }
+        #endif
+        return envEnabled != nil || consent.isGranted(manifest)
+    }
 
     func status(of plugin: InstalledPlugin) -> InstalledPlugin.Status {
         guard let manifest = plugin.manifest else { return .invalid(plugin.error ?? "unknown problem") }
@@ -239,6 +267,9 @@ final class PluginManager {
     /// Turns a plugin on (asking first if it has not been approved) or off. False if the user declined.
     @discardableResult
     func setEnabled(_ id: String, _ on: Bool) -> Bool {
+        #if DEVKIT
+        if projectFolder != nil { return DevKitController.shared.setPluginRuns(on) }
+        #endif
         guard let plugin = plugins.first(where: { $0.id == id }), let manifest = plugin.manifest else { return false }
         var enabled = Set(UserDefaults.standard.stringArray(forKey: Self.enabledKey) ?? [])
         if on {
@@ -285,6 +316,12 @@ final class PluginManager {
     }
 
     func uninstall(_ id: String) {
+        #if DEVKIT
+        guard projectFolder == nil else {   // this would put the person's work into the Trash
+            DevKitDialogs.ask("This is the open project, so it is not uninstalled.", "Open something else with DevKit > Open… to close it.")
+            return
+        }
+        #endif
         guard let plugin = plugins.first(where: { $0.id == id }) else { return }
         stopPlugin(id)
         var enabled = Set(UserDefaults.standard.stringArray(forKey: Self.enabledKey) ?? [])
@@ -813,7 +850,12 @@ extension MenuModel {
     /// The menus as this app shows them: plugin contributions and themes applied. `listing` also fills in the installed skins and
     /// recent files (done when a menu opens, so they are current).
     static func appMenus(listing: Bool = false) -> [MenuSpec] {
-        menus(skinNames: listing ? SkinStore.shared.installedNames : [], recentPaths: listing ? ActionRouter.recentPaths : [],
-              themes: PluginManager.shared.themeMenuEntries, plugins: PluginManager.shared.menuContributions)
+        #if DEVKIT
+        let offersDevKit = false
+        #else
+        let offersDevKit = true
+        #endif
+        return menus(skinNames: listing ? SkinStore.shared.installedNames : [], recentPaths: listing ? ActionRouter.recentPaths : [],
+              themes: PluginManager.shared.themeMenuEntries, offersDevKit: offersDevKit, plugins: PluginManager.shared.menuContributions)
     }
 }

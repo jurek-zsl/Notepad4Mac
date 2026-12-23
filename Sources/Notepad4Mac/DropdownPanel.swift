@@ -38,6 +38,10 @@ final class DropdownPanel: NSPanel {
         menuView.panel = self
     }
 
+    #if DEVKIT
+    override func sendEvent(_ event: NSEvent) { if !Inspect.shared.handles(event, in: self) { super.sendEvent(event) } }
+    #endif
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -258,3 +262,9 @@ private final class DropdownContentView: ThemedView {
         activateSelection()
     }
 }
+
+#if DEVKIT
+extension DropdownContentView: PartReporting {
+    var previewParts: [PreviewPart] { [PreviewPart(id: .dropdown, rect: bounds)] }
+}
+#endif

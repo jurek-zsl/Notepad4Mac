@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.0
+
+- **Notepad4Mac DevKit:** a second, separate app for making skins, themes and plugins, opened from **Help > Open Notepad4Mac DevKit** (or its own download). Point at any part of
+  the window to see its name; change its colours, fonts and pictures and see them at once, or edit the files in a code editor that marks mistakes;
+  then pack the skin or install it into Notepad4Mac. It keeps its own settings and folders.
+- **Claude and Codex can work in the DevKit:** choose **DevKit > Connect Claude or Codex…** and ask for a skin, a theme or a plugin. They read the guide, write the
+  files, check them, look at the result in the DevKit's window and pack it. The connection is a local MCP server inside the app (`--mcp`); nothing listens on the
+  network. A plugin runs only after you allow it, and nothing is installed into your everyday Notepad4Mac.
+- **Themes and plugins in the DevKit:** open their folder to see them live. Mistakes are listed in the plugin log, and **Pack…** makes the `.n4mplugin`.
+- **Fixed:** in the Windows-style frame, menus that a plugin adds or removes no longer go missing from the menu strip once a menu has been opened.
+
 ## 1.6.0
 
 - **View > Syntax Highlighting:** a new setting, off by default, that colours the text of a file in one of 20 languages, chosen by its extension. It only

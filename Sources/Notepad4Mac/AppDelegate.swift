@@ -7,14 +7,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var windowSummary: [String] {
         controllers.map { c in "window: " + c.tabs.tabs.map { $0.title + ($0.id == c.tabs.selectedID ? "*" : "") + ($0.isDirty ? "!" : "") }.joined(separator: ", ") + (c.tabsEnabled ? " [tabs]" : "") }
     }
+    #if DEVKIT
+    var firstController: NotepadWindowController? { controllers.first }
+    #endif
     /// Set when the system handed us files before launch finished (`notepad4mac file.txt`, double-click): those win over
     /// bringing back last time's files.
     private var openedFilesAtLaunch = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugHooks.applyEnvironmentAppearance()
+        #if !DEVKIT   // the DevKit shows the open project, never a skin or files from last time
         SkinStore.shared.seedBundledSkins()
         SkinStore.shared.restoreSelection()
+        #endif
         PluginManager.shared.start()
         Updater.shared.start()
         NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
@@ -23,6 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         DebugHooks.schedulePluginReport()
         restoreRecoveredDocuments()
+        #if DEVKIT
+        if controllers.isEmpty { newWindow() }
+        DevKitController.shared.start()
+        #else
         reopenLastSession()
         if controllers.isEmpty { newWindow() }
         GlobalHotKey.shared.onPressed = { [weak self] in
@@ -30,7 +39,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.newWindow()
         }
         if AppSettings.globalHotkey, !GlobalHotKey.shared.register() { AppSettings.globalHotkey = false }   // another app owns the keys
+        #endif
+        #if DEVKIT
+        if !DevKitController.startsQuietly { NSApp.activate(ignoringOtherApps: true) }
+        #else
         NSApp.activate(ignoringOtherApps: true)
+        #endif
         // Launch-time measurement hook: quit as soon as the first window is on screen.
         if ProcessInfo.processInfo.environment["NOTEPAD_EXIT_AFTER_SHOW"] != nil {
             DispatchQueue.main.async { NSApp.terminate(nil) }
@@ -69,6 +83,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         for controller in controllers where !controller.confirmClose() { return .terminateCancel }
+        #if DEVKIT
+        guard DevKitController.shared.confirmClose() else {
+            if controllers.isEmpty { DevKitController.shared.showPreview() }   // its last window is already gone
+            return .terminateCancel
+        }
+        DevKitController.shared.willQuit()
+        #endif
         // Every document was saved or knowingly discarded, so nothing is left to recover.
         controllers.forEach { $0.discardRecovery() }
         if !controllers.isEmpty { AppSettings.lastSessionWindows = Self.sessionWindows(controllers) }   // not when the last window already closed
@@ -132,7 +153,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !AppSettings.globalHotkey }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        #if DEVKIT
+        if controllers.isEmpty { DevKitController.shared.showPreview() }
+        #else
         if controllers.isEmpty { newWindow() }   // clicked in the Dock while it has no windows
+        #endif
         return true
     }
 }

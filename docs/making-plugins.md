@@ -450,6 +450,9 @@ name; one plugin's mistake never stops another plugin or the editor.
 
 ## Developing
 
+- **Notepad4Mac DevKit** (**Help > Open Notepad4Mac DevKit**) shows a plugin or theme live: choose **DevKit > Open…** and its folder. It runs right from there after you
+  allow it, starts again when a file changes, lists mistakes in the plugin log, and **DevKit > Pack…** makes the `.n4mplugin`. Claude and Codex can also
+  [make one there for you](devkit-assistants.md).
 - Edit in the plugins folder, or use `Scripts/pack-plugin.sh my-plugin/ --watch`. A running plugin reloads one second
   after you save.
 - *Plugins > Show Plugin Log* shows `console.log` output and errors.

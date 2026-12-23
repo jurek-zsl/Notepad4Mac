@@ -9,10 +9,12 @@ final class GutterRuler: NSRulerView {
     private(set) var marks: [String: [Int: GutterMark]] = [:]
     private var index: LineIndex?
     private var observers: [NSObjectProtocol] = []
+    private let palette: () -> EditorPalette
 
     override var isFlipped: Bool { true }
 
-    init(scrollView: NSScrollView, textView: NSTextView) {
+    init(scrollView: NSScrollView, textView: NSTextView, palette: @escaping () -> EditorPalette = { .app }) {
+        self.palette = palette
         super.init(scrollView: scrollView, orientation: .verticalRuler)
         clientView = textView
         ruleThickness = 0
@@ -84,7 +86,7 @@ final class GutterRuler: NSRulerView {
 
     override func drawHashMarksAndLabels(in rect: NSRect) {
         guard let tv = clientView as? NSTextView, let lm = tv.layoutManager, let container = tv.textContainer else { return }
-        let theme = AppearanceManager.shared.theme, extras = AppearanceManager.shared.extras
+        let theme = palette(), extras = theme.extras
         let background = (extras.gutter ?? theme.page.mixed(with: theme.pageText, 0.04)).nsColor
         let text = (extras.gutterText ?? theme.page.mixed(with: theme.pageText, 0.5)).nsColor
         let bright = theme.pageText.nsColor

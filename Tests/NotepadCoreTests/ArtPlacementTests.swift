@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import NotepadCore
 
@@ -57,5 +58,45 @@ import Testing
 
     @Test func settingsForOneSlotDoNotAffectAnother() {
         #expect(place(.topLeft, "ArtTopRight.Anchor=center\nArtTopRight.Scale=3") == place(.topLeft))
+    }
+}
+
+@Suite struct ArtLayoutTests {
+    private func picture(_ w: Int, _ h: Int, _ anchor: ArtAnchor, scrolls: Bool = false, scale: Int = 1) -> ArtPicture {
+        ArtPicture(width: w, height: h, placement: ArtPlacement(anchor: anchor, scale: scale, scrolls: scrolls))
+    }
+    private let area = CGRect(x: 0, y: 0, width: 400, height: 300)
+
+    @Test func overlapNamesTheOther() {
+        let r = ArtLayout.place([.topRight: picture(100, 100, .centerRight), .bottomRight: picture(100, 100, .centerRight)], visible: area, document: area)
+        #expect(r[.topRight] == .shown(CGRect(x: 292, y: 100, width: 100, height: 100)))
+        #expect(r[.bottomRight] == .overlaps(.topRight))
+    }
+
+    @Test func aHiddenPictureHidesNoOther() {
+        // The bottom right one is not drawn, so the centre one only has to miss the top right one.
+        let r = ArtLayout.place([.topRight: picture(100, 100, .topRight), .bottomRight: picture(200, 200, .topRight), .center: picture(100, 100, .center)],
+                                visible: area, document: area)
+        #expect(r[.bottomRight] == .overlaps(.topRight))
+        #expect(r[.center] == .shown(CGRect(x: 150, y: 100, width: 100, height: 100)))
+    }
+
+    @Test func smallAreaSaysTooSmall() {
+        for (size, fits) in [((110, 300), false), ((116, 116), true), ((300, 115), false)] {
+            let a = CGRect(x: 0, y: 0, width: size.0, height: size.1)
+            let r = ArtLayout.place([.topLeft: picture(100, 100, .topLeft)], visible: a, document: a)
+            #expect(r[.topLeft] == (fits ? .shown(CGRect(x: 8, y: 8, width: 100, height: 100)) : .tooSmall), "\(size)")
+        }
+    }
+
+    @Test func scrollingPicturesUseTheDocument() {
+        let visible = CGRect(x: 0, y: 500, width: 400, height: 300), document = CGRect(x: 0, y: 0, width: 400, height: 2000)
+        let r = ArtLayout.place([.topLeft: picture(50, 50, .topLeft, scrolls: true), .bottomLeft: picture(50, 50, .topLeft)], visible: visible, document: document)
+        #expect(r[.topLeft] == .shown(CGRect(x: 8, y: 8, width: 50, height: 50)))
+        #expect(r[.bottomLeft] == .shown(CGRect(x: 8, y: 508, width: 50, height: 50)))
+    }
+
+    @Test func aSlotWithoutAPictureHasNoResult() {
+        #expect(ArtLayout.place([:], visible: area, document: area).isEmpty)
     }
 }

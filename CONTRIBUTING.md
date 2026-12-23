@@ -10,6 +10,7 @@ You need macOS 14 or later and a Swift 6 toolchain.
 ```bash
 swift test                # the whole suite
 Scripts/build-app.sh      # build/Notepad4Mac.app (universal; ARCHS=native for this Mac only)
+DEVKIT=1 Scripts/build-app.sh   # build/Notepad4Mac DevKit.app, the app for making skins
 Scripts/release.sh        # signed, notarized .dmg; maintainers only, needs a Developer ID certificate
 Scripts/update-cask.sh    # after publishing a release: point Casks/notepad4mac.rb at it, then commit
 Scripts/pack-skin.sh DIR  # pack a skin folder into an .npsz (see docs/making-skins.md)
@@ -19,6 +20,10 @@ Scripts/pack-skin.sh DIR  # pack a skin folder into an .npsz (see docs/making-sk
 
 - **Tests first for logic.** Anything that does not need a window belongs in `Sources/NotepadCore` with a test in
   `Tests/NotepadCoreTests`. The app target only draws and wires things up.
+- **The DevKit stays out of the app.** Both apps are built from the same sources. What only Notepad4Mac DevKit needs goes into `Sources/DevKitCore`
+  (logic, with tests in `Tests/DevKitCoreTests`) or `Sources/Notepad4Mac/DevKit` (windows), or behind `#if DEVKIT` where it must sit in another
+  file. `Scripts/check-separation.sh build/Notepad4Mac.app "build/Notepad4Mac DevKit.app"` checks this, also in CI. The DevKit asks the app's own code
+  for every colour, size and limit, so change a rule in `NotepadCore` and both follow.
 - **No dependencies.** Apple frameworks only.
 - **Keep it crisp.** Custom drawing uses whole-point rectangles and `Crisp` helpers, no anti-aliasing, no shadows,
   no rounded corners.

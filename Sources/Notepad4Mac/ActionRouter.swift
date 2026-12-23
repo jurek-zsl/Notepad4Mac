@@ -18,12 +18,18 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     func runPluginCommand(_ id: String) { pluginCommandHandler?(id) }
 
     func perform(_ action: AppAction, in controller: NotepadWindowController?) {
+        #if DEVKIT
+        if DevKitController.shared.handles(action) { return }
+        #endif
         let c = controller ?? activeController
         switch action {
         case .newWindow: (NSApp.delegate as? AppDelegate)?.newWindow()
         case .exit: NSApp.terminate(nil)
         case .about:
-            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Notepad4Mac", .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""])
+            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: Self.appName, .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""])
+        #if !DEVKIT
+        case .openDevKit: openDevKit()
+        #endif
         case .appearanceSystem: AppearanceManager.shared.preference = .system
         case .appearanceLight: AppearanceManager.shared.preference = .light
         case .appearanceDark: AppearanceManager.shared.preference = .dark
@@ -53,6 +59,24 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
             performInWindow(action, c)
         }
     }
+
+    #if !DEVKIT
+    private func openDevKit() {
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.local.Notepad4Mac.DevKit") {
+            NSWorkspace.shared.openApplication(at: app, configuration: .init()) { _, error in
+                guard let error else { return }
+                DispatchQueue.main.async { NSAlert(error: error).runModal() }
+            }
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Notepad4Mac DevKit is not installed."
+        alert.informativeText = "It is a separate app for making skins."
+        alert.addButton(withTitle: "Open Download Page")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(URL(string: "https://github.com/jurek-zsl/Notepad4Mac/releases/latest")!) }
+    }
+    #endif
 
     // MARK: skins
 
@@ -147,6 +171,10 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
     }
 
     func isEnabled(_ action: AppAction, in controller: NotepadWindowController?) -> Bool {
+        #if DEVKIT
+        if let enabled = DevKitController.shared.enables(action) { return enabled }
+        if DevKitController.shared.project != nil, [.skinDefault, .skinInstall, .skinOpenFolder].contains(action) { return false }
+        #endif
         let c = controller ?? activeController
         switch action {
         case .appearanceSystem, .appearanceLight, .appearanceDark: return !SkinStore.shared.isActive   // a skin sets all colours
@@ -157,7 +185,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .tabs: return !PluginManager.shared.tabsEnabled         // a plugin that holds tabs on decides
         case .newTab, .nextTab, .previousTab: return (c?.tabsEnabled ?? false) && (action == .newTab || (c?.tabs.tabs.count ?? 0) > 1)
         case .clickableLinks, .continueLists, .syntaxHighlighting: return true
-        case .newWindow, .exit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder, .themeDefault,
+        case .newWindow, .exit, .openDevKit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder, .themeDefault,
              .pluginManager, .pluginInstall, .pluginOpenFolder, .pluginReload, .pluginLog: return true
         case .clearRecent: return !NSDocumentController.shared.recentDocumentURLs.isEmpty
         case .statusBar: return c != nil && !(c?.wordWrap ?? false)
@@ -220,12 +248,15 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
          .zenWindow, .tabs, .clickableLinks, .continueLists, .syntaxHighlighting, .autoUpdates, .alwaysOnTop, .reopenLastFiles, .globalHotkey].contains(action)
     }
 
+    /// Notepad4Mac, or Notepad4Mac DevKit for the app made with DEVKIT=1.
+    private static let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Notepad4Mac"
+
     func buildMainMenu() -> NSMenu {
         let main = NSMenu()
         // Application menu: Hide/Show only; Exit (Cmd+Q) lives in the File menu like Notepad.
         let appItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Notepad4Mac")
-        appMenu.addItem(withTitle: "Hide Notepad4Mac", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let appMenu = NSMenu(title: Self.appName)
+        appMenu.addItem(withTitle: "Hide \(Self.appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
@@ -237,6 +268,9 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
             item.submenu = makeMenu(title: spec.title, entries: spec.entries)
             main.addItem(item)
         }
+        #if DEVKIT
+        main.insertItem(DevKitController.shared.makeMenu(), at: main.numberOfItems - 1)   // before Help
+        #endif
         return main
     }
 

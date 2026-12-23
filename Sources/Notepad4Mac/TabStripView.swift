@@ -113,3 +113,9 @@ final class TabStripView: NSView {
     override func mouseExited(with event: NSEvent) { setHover(nil) }
     private func setHover(_ i: Int?) { if i != hovered { hovered = i; needsDisplay = true } }
 }
+
+#if DEVKIT
+extension TabStripView: PartReporting {
+    var previewParts: [PreviewPart] { [PreviewPart(id: .tabStrip, rect: bounds)] }
+}
+#endif

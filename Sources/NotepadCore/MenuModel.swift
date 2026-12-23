@@ -10,7 +10,7 @@ public enum AppAction: String, CaseIterable, Sendable {
     case skinDefault, skinShowArt, skinInstall, skinOpenFolder
     case themeDefault
     case pluginManager, pluginInstall, pluginOpenFolder, pluginReload, pluginLog
-    case about
+    case openDevKit, about
 }
 
 public struct Shortcut: Hashable, Sendable {
@@ -61,8 +61,8 @@ public enum MenuModel {
     public static let menus: [MenuSpec] = menus(skinNames: [])
 
     /// The menus with one entry per installed skin in View > Skins and per recent file in File > Open Recent (newest first).
-    /// With `themes` (from plugins), View also gets a Themes submenu.
-    public static func menus(skinNames: [String], recentPaths: [String] = [], themes: [(id: String, title: String)] = []) -> [MenuSpec] { [
+    /// With `themes` (from plugins), View also gets a Themes submenu. The DevKit does not offer to open itself.
+    public static func menus(skinNames: [String], recentPaths: [String] = [], themes: [(id: String, title: String)] = [], offersDevKit: Bool = true) -> [MenuSpec] { [
         MenuSpec(title: "File", entries: [
             item("New", .newWindow, cmd("n")),
             item("New Tab", .newTab, cmd("t")),
@@ -149,7 +149,7 @@ public enum MenuModel {
             item("Reload All Plugins", .pluginReload),
             item("Show Plugin Log", .pluginLog),
         ]),
-        MenuSpec(title: "Help", entries: [
+        MenuSpec(title: "Help", entries: (offersDevKit ? [item("Open Notepad4Mac DevKit", .openDevKit), .separator] : []) + [
             item("About Notepad4Mac", .about),
         ]),
     ] }

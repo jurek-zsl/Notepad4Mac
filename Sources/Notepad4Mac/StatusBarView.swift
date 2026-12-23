@@ -104,3 +104,20 @@ final class StatusBarView: ThemedView {
         }
     }
 }
+
+#if DEVKIT
+extension StatusBarView: PartReporting {
+    var previewParts: [PreviewPart] {
+        var parts = [PreviewPart(id: .statusBar, rect: bounds)], right = bounds.width
+        for field in fields.reversed() {
+            right -= field.width
+            parts.append(PreviewPart(id: .statusItem, rect: NSRect(x: right, y: 0, width: field.width, height: bounds.height)))
+        }
+        if !documentName.isEmpty {
+            let width = (documentName as NSString).size(withAttributes: [.font: SkinFont.interface()]).width
+            parts.append(PreviewPart(id: .statusItem, rect: NSRect(x: 8, y: 0, width: min(width, max(0, right - 16)), height: bounds.height)))
+        }
+        return parts
+    }
+}
+#endif

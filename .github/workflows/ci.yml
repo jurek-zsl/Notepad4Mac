@@ -16,5 +16,9 @@ jobs:
         run: swift test
       - name: Build the app bundle
         run: Scripts/build-app.sh
+      - name: Build Notepad4Mac DevKit
+        run: DEVKIT=1 Scripts/build-app.sh
+      - name: The normal app contains none of the DevKit
+        run: Scripts/check-separation.sh build/Notepad4Mac.app "build/Notepad4Mac DevKit.app"
       - name: Report size
-        run: du -sk build/Notepad4Mac.app
+        run: du -sk build/*.app

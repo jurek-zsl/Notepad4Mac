@@ -223,8 +223,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     /// Where unsaved text is kept while it is typed (NOTEPAD_RECOVERYDIR moves it for tests).
     static let recovery: RecoveryStore = {
         if let dir = ProcessInfo.processInfo.environment["NOTEPAD_RECOVERYDIR"] { return RecoveryStore(directory: URL(fileURLWithPath: dir)) }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return RecoveryStore(directory: support.appendingPathComponent("Notepad4Mac/Recovery", isDirectory: true))
+        return RecoveryStore(directory: AppPaths.support.appendingPathComponent("Recovery", isDirectory: true))
     }()
     private static let recoveryQueue = DispatchQueue(label: "Notepad4Mac.recovery", qos: .utility)
     private static let recoveryDelay: TimeInterval = ProcessInfo.processInfo.environment["NOTEPAD_RECOVERYDELAY"].flatMap(Double.init) ?? 2
@@ -251,6 +250,9 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         recoveryTimer?.invalidate()
         recoveryTimer = nil
         for tab in tabs.tabs where tab.isDirty {
+            #if DEVKIT
+            if DevKitController.shared.isSample(tab, in: self) { continue }
+            #endif
             if let large = editors[tab.id]?.large {
                 if let journal = large.document.journal() { Self.recoveryQueue.async { try? journal.write() } }
                 continue
@@ -694,6 +696,9 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
 /// A window that can take keyboard focus whatever its frame: a plugin can make it borderless, which AppKit does not allow by default.
 final class NotepadWindow: NSWindow {
+    #if DEVKIT
+    override func sendEvent(_ event: NSEvent) { if !Inspect.shared.handles(event, in: self) { super.sendEvent(event) } }
+    #endif
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }

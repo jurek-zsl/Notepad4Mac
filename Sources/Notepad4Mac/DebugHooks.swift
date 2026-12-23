@@ -13,7 +13,7 @@ import NotepadCore
 ///   NOTEPAD_TYPEKEYS=text                 like NOTEPAD_TYPE but one key at a time (a line break is Return, \u{8} is Backspace)
 ///   NOTEPAD_DO=/cmds.txt                  after a second run one command per line on the text (`moveDown:`, `type=abc`, `wait=0.5`,
 ///                                         `drag=x,y,x,y,clicks` `wheel=-40` `find=a` `replaceAll=a>b` `goto=12` `save` `snap=/a.png` `tabs=on` `open=/b.txt` `plugin=command`
-///                                         `windows` `crash` `saveas=/c.txt` `mark=ni` `close` `enabled=print` `modal=0.5,/a.png,Cancel`), write "<command> | <selection> | <text>" for
+///                                         `windows` `action=about` `crash` `saveas=/c.txt` `mark=ni` `close` `enabled=print` `modal=0.5,/a.png,Cancel`), write "<command> | <selection> | <text>" for
 ///                                         each to /cmds.txt.out (the text in full only when it changed), then exit; compares the large-file editor with the ordinary one
 ///   NOTEPAD_OPEN=/a.txt:/b.txt            open files (colon-separated) the way File > Open does (so .LOG stamping and recents apply)
 ///   NOTEPAD_LARGE=<bytes>                 open files from this size on in the large-file editor (default 16,000,000)
@@ -85,6 +85,7 @@ enum DebugHooks {
             case "saveas": lines.append("saved: \(controller.documentIO.write(controller.doc, to: URL(fileURLWithPath: part[1])))")
             case "mark": view.setMarkedText(part[1], selectedRange: NSRange(location: (part[1] as NSString).length, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
             case "close": lines.append("may close: \(controller.documentIO.confirmClose())")
+            case "action": if let action = AppAction(rawValue: part[1]) { ActionRouter.shared.perform(action, in: controller) }
             case "enabled": lines.append("enabled: \(AppAction(rawValue: part[1]).map { ActionRouter.shared.isEnabled($0, in: controller) } ?? false)")
             case "modal":        // seconds,/a.png,button: look at the panel or alert the next command brings up, and press a button in it
                 let n = part[1].split(separator: ",").map(String.init)

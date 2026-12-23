@@ -69,6 +69,10 @@ final class FlatScroller: NSScroller {
             : NSRect(x: start, y: inset, width: len, height: bounds.height - 2 * inset)
     }
 
+    private func handleRect(_ handle: Sprite) -> NSRect {
+        NSRect(origin: NSPoint(x: ((bounds.width - handle.size.width) / 2).rounded(.down), y: thumbStart), size: handle.size)
+    }
+
     var thumbRect: NSRect { rect(along: thumbStart, length: thumbLength, inset: 3) }
     private var decrementRect: NSRect { rect(along: 0, length: arrowLength) }
     private var incrementRect: NSRect { rect(along: length - arrowLength, length: arrowLength) }
@@ -85,7 +89,7 @@ final class FlatScroller: NSScroller {
             }
             guard canScroll else { return }
             if let handle = handleSprite {
-                Crisp.sprite(handle, at: NSPoint(x: ((bounds.width - handle.size.width) / 2).rounded(.down), y: thumbStart))
+                Crisp.sprite(handle, at: handleRect(handle).origin)
             } else {
                 Crisp.fill(thumbRect, ((hovered || draggingThumb) ? t.scrollThumbHover : t.scrollThumb).nsColor)
             }
@@ -220,3 +224,14 @@ final class FlatScroller: NSScroller {
         sv.reflectScrolledClipView(clip)
     }
 }
+
+#if DEVKIT
+extension FlatScroller: PartReporting {
+    var previewParts: [PreviewPart] {
+        var parts = [PreviewPart(id: .scrollTrack, rect: bounds)]
+        if arrowLength > 0 { parts += [decrementRect, incrementRect].map { PreviewPart(id: .scrollArrows, rect: $0) } }
+        if canScroll { parts.append(PreviewPart(id: .scrollThumb, rect: handleSprite.map(handleRect) ?? thumbRect)) }
+        return parts
+    }
+}
+#endif

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Writes an update feed Sparkle reads for one DMG that Scripts/release.sh built.
-#   Scripts/make-appcast.sh [build/Notepad4Mac-<version>[-arch].dmg [build/appcast[-arch].xml]]
+#   Scripts/make-appcast.sh [build/Notepad4Mac-<version>[-arch].dmg [build/appcast[-arch].xml [product name]]]
 # The DMG is signed with the Sparkle EdDSA key in your login keychain (the public half is SUPublicEDKey in Info.plist).
 # Attach the feed to the GitHub release next to the DMG: the app fetches releases/latest/download/appcast-<arch>.xml.
 set -euo pipefail
@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 VERSION="$(tr -d '[:space:]' < VERSION)"
 DMG="${1:-build/Notepad4Mac-$VERSION.dmg}"
 OUT="${2:-build/appcast.xml}"
+NAME="${3:-Notepad4Mac}"
 [ -f "$DMG" ] || { echo "make-appcast: $DMG not found; run Scripts/release.sh first" >&2; exit 1; }
 SIGN="$(find .build/artifacts/sparkle -type f -name sign_update -not -path '*old_dsa*' | head -1)"
 [ -n "$SIGN" ] || { echo "make-appcast: Sparkle's sign_update not found; run swift build first" >&2; exit 1; }
@@ -32,9 +33,9 @@ cat > "$OUT" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>Notepad4Mac</title>
+    <title>$NAME</title>
     <link>https://github.com/jurek-zsl/Notepad4Mac</link>
-    <description>Notepad4Mac updates</description>
+    <description>$NAME updates</description>
     <language>en</language>
     <item>
       <title>Version $VERSION</title>

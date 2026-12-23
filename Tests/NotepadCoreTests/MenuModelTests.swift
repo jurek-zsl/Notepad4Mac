@@ -190,4 +190,19 @@ private let itemsWithThemes = MenuModel.menus(skinNames: [], themes: [(id: "p/t"
     @Test func theHotkeyItemSaysWhichKeysItUses() {
         #expect(allItems.first { $0.action == .globalHotkey }?.title == "New Window Hotkey (⌃⌥N)")
     }
+
+    @Test func helpOpensTheDevKitAndSaysWhatTheAppIs() {
+        let help = MenuModel.menus.first { $0.title == "Help" }!
+        guard help.entries.count == 3, case let .item(title, action, shortcut, checkable) = help.entries[0], case .separator = help.entries[1],
+              case let .item(about, aboutAction, _, _) = help.entries[2] else { Issue.record("expected an item, a separator and About"); return }
+        #expect(title == "Open Notepad4Mac DevKit")
+        #expect(action == .openDevKit && shortcut == nil && !checkable)
+        #expect(about == "About Notepad4Mac" && aboutAction == .about)
+    }
+
+    @Test func theDevKitLeavesItsOwnItemOut() {
+        let help = MenuModel.menus(skinNames: [], offersDevKit: false).first { $0.title == "Help" }!
+        #expect(help.entries.count == 1)
+        guard case .item(_, .about, _, _) = help.entries[0] else { Issue.record("expected About"); return }
+    }
 }

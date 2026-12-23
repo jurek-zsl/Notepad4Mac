@@ -118,9 +118,13 @@ final class TitleBarView: ThemedView {
         if let row = skinRow { drawSkinned(row); return }
         drawIcon(in: NSRect(x: 10, y: ((barHeight - 16) / 2).rounded(.down), width: 16, height: 16))
         let attrs: [NSAttributedString.Key: Any] = [.font: Self.nameFont, .foregroundColor: theme.menuText.nsColor]
-        let title = "\(isEdited ? "*" : "")\(documentName) - \(Self.appName)"
-        let size = (title as NSString).size(withAttributes: attrs)
-        (title as NSString).draw(at: NSPoint(x: 34, y: (barHeight - size.height) / 2), withAttributes: attrs)
+        (title as NSString).draw(at: titleRect.origin, withAttributes: attrs)
+    }
+
+    private var title: String { "\(isEdited ? "*" : "")\(documentName) - \(Self.appName)" }
+    private var titleRect: NSRect {
+        let size = (title as NSString).size(withAttributes: [.font: Self.nameFont])
+        return NSRect(origin: NSPoint(x: 34, y: (barHeight - size.height) / 2), size: size)
     }
 
     /// Original small notepad drawing (paper, blue header band, ruled lines), square and pixel-snapped.
@@ -135,3 +139,12 @@ final class TitleBarView: ThemedView {
         }
     }
 }
+
+#if DEVKIT
+extension TitleBarView: PartReporting {
+    var previewParts: [PreviewPart] {
+        guard mode == .default else { return [] }
+        return [PreviewPart(id: .titleBar, rect: bounds)] + (isSkinned ? [] : [PreviewPart(id: .titleText, rect: titleRect)])
+    }
+}
+#endif

@@ -13,7 +13,8 @@ final class MenuStripView: ThemedView {
     private var openedByHover = false
     private var panel: DropdownPanel?
     private var monitors: [Any] = []
-    private var observers: [NSObjectProtocol] = []
+    private var observers: [NSObjectProtocol] = []   // while a menu is open
+    private var pluginsObserver: NSObjectProtocol?
 
     private static var font: NSFont { SkinFont.interface() }
     private static let hPad: CGFloat = 8
@@ -22,13 +23,13 @@ final class MenuStripView: ThemedView {
     init() {
         super.init(background: { $0.menuStrip })
         // Plugins can add and remove menus.
-        observers.append(NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in
+        pluginsObserver = NotificationCenter.default.addObserver(forName: .pluginsDidChange, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             self.closeMenu()
             self.hoverIndex = nil
             self.menus = MenuModel.appMenus()
             self.needsDisplay = true
-        })
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -164,6 +165,9 @@ final class MenuStripView: ThemedView {
     private func installMonitors() {
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             guard let self, self.panel != nil else { return event }
+            #if DEVKIT
+            if Inspect.shared.isOn { return event }   // an inspected menu stays open
+            #endif
             if event.window is DropdownPanel { return event }
             if event.window === self.window, self.bounds.contains(self.convert(event.locationInWindow, from: nil)) { return event }
             self.closeMenu()
@@ -171,6 +175,9 @@ final class MenuStripView: ThemedView {
         } as Any)
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let top = self.panel?.deepest, let open = self.openIndex else { return event }
+            #if DEVKIT
+            if event.window !== self.window { return event }   // typing in the tools window while an inspected menu is open
+            #endif
             switch event.keyCode {
             case 53: self.closeMenu()                                   // esc
             case 125: top.moveSelection(by: 1)                          // down
@@ -186,9 +193,21 @@ final class MenuStripView: ThemedView {
         } as Any)
         let nc = NotificationCenter.default
         let close: (Notification) -> Void = { [weak self] _ in self?.closeMenu() }
-        observers.append(nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: close))
-        observers.append(nc.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: close))
+        let leave: (Notification) -> Void = { note in
+            #if DEVKIT
+            if Inspect.shared.isOn { return }
+            #endif
+            close(note)
+        }
+        observers.append(nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: leave))
+        observers.append(nc.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: leave))
         observers.append(nc.addObserver(forName: NSWindow.didMoveNotification, object: window, queue: .main, using: close))
         observers.append(nc.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main, using: close))
     }
 }
+
+#if DEVKIT
+extension MenuStripView: PartReporting {
+    var previewParts: [PreviewPart] { [PreviewPart(id: .menuStrip, rect: bounds)] + menus.indices.map { PreviewPart(id: .menuItem, rect: cellRect($0)) } }
+}
+#endif

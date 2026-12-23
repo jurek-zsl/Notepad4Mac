@@ -1,0 +1,85 @@
+#if DEVKIT
+import AppKit
+import DevKitCore
+import NotepadCore
+
+/// The project's text files as editable text. The code editor and the inspector both change a file through its one text view here, so ⌘Z takes back
+/// their changes in the order they were made.
+final class ProjectTexts: NSObject, NSTextViewDelegate {
+    private let steps = ProjectSteps()
+    var undo: UndoManager { steps.undo }
+    /// A text was changed, by typing, by the inspector or by undo.
+    var onChange: ((_ name: String, _ byInspector: Bool) -> Void)?
+    private let project: SkinProject
+    private var editors: [String: CodeEditor] = [:]
+    private var isInspecting = false, isReloading = false
+
+    init(project: SkinProject) {
+        self.project = project
+        super.init()
+    }
+
+    func editor(for name: String) -> CodeEditor {
+        if let editor = editors[name] { return editor }
+        let editor = CodeEditor(project.text(of: name)?.string ?? "")
+        editor.textView.delegate = self
+        editors[name] = editor
+        return editor
+    }
+
+    func view(for name: String) -> NSTextView { editor(for: name).textView }
+
+    /// Changes values. `step` names what is being changed. `edits` is asked for them when the texts are ready to be changed.
+    func change(step: String, _ edits: () -> [(name: String, edit: TextEdit)]) {
+        editors.values.forEach { $0.textView.breakUndoCoalescing() }
+        steps.change(step, edits: edits) { edits in
+            // One change can be several edits, and in more than one file. The marks around them make undo and redo count as the inspector's work too.
+            markInspecting()
+            isInspecting = true
+            defer { isInspecting = false }
+            for (name, edit) in edits {
+                let view = view(for: name), range = NSRange(edit.range)
+                guard NSMaxRange(range) <= (view.string as NSString).length, view.shouldChangeText(in: range, replacementString: edit.replacement) else { continue }
+                view.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: edit.replacement, attributes: view.typingAttributes))
+                view.didChangeText()
+            }
+            markInspecting()
+            undo.setActionName("Change")
+        }
+    }
+
+    private func markInspecting() {
+        undo.registerUndo(withTarget: self) { texts in
+            // Undo runs the marks at both ends of a change: the first one switches this on, and it is switched off when undo is done.
+            texts.isInspecting = true
+            DispatchQueue.main.async { texts.isInspecting = false }
+            texts.markInspecting()
+        }
+    }
+
+    /// Takes over what another program or `SkinProject.resolve` changed. Older steps would no longer fit, so they are forgotten.
+    func reload() {
+        isReloading = true
+        defer { isReloading = false }
+        for (name, editor) in editors {
+            let view = editor.textView, text = project.text(of: name)?.string ?? ""
+            guard view.string != text else { continue }
+            let selection = view.selectedRange()
+            view.string = text
+            view.setSelectedRange(NSRange(location: min(selection.location, (text as NSString).length), length: 0))
+            undo.removeAllActions()
+            steps.endStep()
+        }
+    }
+
+    // MARK: text views
+
+    func undoManager(for view: NSTextView) -> UndoManager? { undo }
+
+    func textDidChange(_ notification: Notification) {
+        guard !isReloading, let view = notification.object as? NSTextView, let name = editors.first(where: { $0.value.textView === view })?.key else { return }
+        if !isInspecting { steps.endStep() }
+        onChange?(name, isInspecting)
+    }
+}
+#endif

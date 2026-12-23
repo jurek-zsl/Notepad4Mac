@@ -11,6 +11,24 @@ public enum ArtCorner: String, CaseIterable, Sendable, Hashable {
     case center = "art-center"
 }
 
+/// Finds a skin's files by name: case-insensitively on the last path component, the shallowest match first.
+public struct SkinFileIndex: Sendable {
+    private var entries: [String: (depth: Int, name: String)] = [:]
+
+    public init(names: [String]) {
+        for name in names {
+            let parts = name.replacingOccurrences(of: "\\", with: "/").split(separator: "/", omittingEmptySubsequences: false)
+            guard let last = parts.last, !last.isEmpty else { continue }   // directory entry
+            let key = last.lowercased()
+            if let existing = entries[key], existing.depth <= parts.count { continue }
+            entries[key] = (parts.count, name)
+        }
+    }
+
+    /// The stored name of the file with this lowercased name.
+    public subscript(lowercasedName: String) -> String? { entries[lowercasedName]?.name }
+}
+
 /// The parts of a `.wsz` that Notepad4Mac uses, pulled out of the zip in memory. Names match case-insensitively on
 /// the last path component, the shallowest match wins, and anything else in the zip is ignored.
 public struct SkinPackage: Sendable {
@@ -34,23 +52,31 @@ public struct SkinPackage: Sendable {
     public let pleditIni, notepadIni: SkinIni?
 
     public init(archiveData: Data, format: SkinFormat = .wsz) throws {
+        do { try self.init(.zip(ZipArchive(data: archiveData)), format: format) } catch let e as ZipError { throw SkinError.zip(e) }
+    }
+
+    /// A skin that is not zipped (yet): its files by name.
+    public init(files: [String: Data], format: SkinFormat = .npsz) throws {
+        try self.init(.files(files), format: format)
+    }
+
+    private enum Source {
+        case zip(ZipArchive), files([String: Data])
+    }
+
+    private init(_ source: Source, format: SkinFormat) throws {
         self.format = format
-        let zip: ZipArchive
-        do { zip = try ZipArchive(data: archiveData) } catch let e as ZipError { throw SkinError.zip(e) }
-
-        // lowercased file name -> (depth, stored name)
-        var index: [String: (depth: Int, name: String)] = [:]
-        for name in zip.entryNames {
-            let parts = name.replacingOccurrences(of: "\\", with: "/").split(separator: "/", omittingEmptySubsequences: false)
-            guard let last = parts.last, !last.isEmpty else { continue }   // directory entry
-            let key = last.lowercased()
-            if let existing = index[key], existing.depth <= parts.count { continue }
-            index[key] = (parts.count, name)
+        let index: SkinFileIndex
+        switch source {
+        case .zip(let zip): index = SkinFileIndex(names: zip.entryNames)
+        case .files(let files): index = SkinFileIndex(names: files.keys.sorted())
         }
-
         func file(_ wanted: String) throws -> Data? {
-            guard let entry = index[wanted] else { return nil }
-            do { return try zip.contents(of: entry.name) } catch let e as ZipError { throw SkinError.zip(e) }
+            guard let name = index[wanted] else { return nil }
+            switch source {
+            case .zip(let zip): return try zip.contents(of: name)
+            case .files(let files): return files[name]
+            }
         }
         func bitmap(_ wanted: String) throws -> Data? {
             guard let data = try file(wanted) else { return nil }

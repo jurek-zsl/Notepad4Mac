@@ -1,0 +1,29 @@
+{
+ "language": "skin",
+ "name": "Skin settings",
+ "extensions": [
+  "txt"
+ ],
+ "rules": [
+  {
+   "match": "^\\s*[;#].*$",
+   "scope": "comment"
+  },
+  {
+   "match": "^\\s*\\[.*$",
+   "scope": "heading"
+  },
+  {
+   "match": "^\\s*[^=]+(?==)",
+   "scope": "attribute"
+  },
+  {
+   "match": "#[0-9A-Fa-f]{6}(?=\\s*$)",
+   "scope": "constant"
+  },
+  {
+   "match": "(?<![\\w#.])[+-]?\\d+(?=\\s*$)",
+   "scope": "number"
+  }
+ ]
+}

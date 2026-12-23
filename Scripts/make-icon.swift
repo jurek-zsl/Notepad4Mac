@@ -1,5 +1,6 @@
 // Draws the Notepad4Mac icon (retro pixel art, see below) at every iconset size and builds Resources/AppIcon.icns with iconutil.
-// Usage: swift Scripts/make-icon.swift
+// Usage: swift Scripts/make-icon.swift [--devkit]
+// --devkit adds an amber {} on the screen and writes Resources/DevKitIcon.icns, the icon of Notepad4Mac DevKit.
 import AppKit
 
 // The icon is pixel art on a 32 x 32 grid: a Winamp-style bevelled window with notepad binding rings on top and
@@ -38,6 +39,13 @@ for i in 0..<6 {                                            // wire binding loop
     box(x, 6, 3, 1, frame)                                  // hole in the bezel
 }
 
+let devkit = CommandLine.arguments.contains("--devkit")
+if devkit {
+    box(16, 16, 9, 9, screen)
+    let mark = [".XX.XX.", ".X...X.", ".X...X.", "X.....X", ".X...X.", ".X...X.", ".XX.XX."]
+    for (y, row) in mark.enumerated() { for (x, c) in row.enumerated() where c == "X" { put(17 + x, 17 + y, amber) } }
+}
+
 func render(size: Int) -> Data {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8, samplesPerPixel: 4,
                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -72,7 +80,7 @@ for base in [16, 32, 128, 256, 512] {
     try render(size: base * 2).write(to: iconset.appendingPathComponent("icon_\(base)x\(base)@2x.png"))
 }
 try fm.createDirectory(at: root.appendingPathComponent("Resources"), withIntermediateDirectories: true)
-let out = root.appendingPathComponent("Resources/AppIcon.icns")
+let out = root.appendingPathComponent("Resources/\(devkit ? "DevKitIcon" : "AppIcon").icns")
 let p = Process()
 p.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
 p.arguments = ["-c", "icns", iconset.path, "-o", out.path]
