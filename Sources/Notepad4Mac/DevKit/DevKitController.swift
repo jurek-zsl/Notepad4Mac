@@ -15,6 +15,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     /// What became of each picture in the preview window.
     private(set) var art: [ArtCorner: ArtResult] = [:]
     private(set) weak var preview: NotepadWindowController?
+    private var sampleTab: TabItem.ID?
 
     private let recovery = ProjectRecovery(store: RecoveryStore(directory: AppPaths.support.appendingPathComponent("ProjectRecovery", isDirectory: true)))
     private static let recentKey = "recentProjects"
@@ -26,7 +27,9 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     private var isBusy = false   // a question is open, or files are being read: do not look at the folder now
 
     func start() {
-        preview = (NSApp.delegate as? AppDelegate)?.firstController
+        // Text of another window that came back after a crash must not end up in the preview, which is never saved.
+        let app = NSApp.delegate as? AppDelegate
+        preview = app?.firstController.flatMap { $0.isPristine ? $0 : nil } ?? app?.newWindow()
         showSampleText()
         let center = NotificationCenter.default
         // Whether a picture fits depends on the size of the text area.
@@ -70,10 +73,11 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     private func showSampleText() {
         guard let preview, preview.isPristine else { return }
         preview.editor.load(Self.sampleText)
+        sampleTab = preview.doc.id
     }
 
     /// The sample text, which nobody needs to save.
-    func isSample(_ tab: TabItem, in controller: NotepadWindowController) -> Bool { controller === preview && tab.url == nil }
+    func isSample(_ tab: TabItem, in controller: NotepadWindowController) -> Bool { controller === preview && tab.id == sampleTab && tab.url == nil }
 
     @objc func showPreview() {
         if preview == nil {
@@ -137,23 +141,28 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     }
 
     func setColor(_ color: ThemeColor, to value: RGB) {
-        guard let project, let explained else { return }
-        let edits = SkinValueEditor.edits(setting: color, to: value, texts: project.texts, explained: explained)
-        texts?.change(edits.flatMap { file, list in list.map { (project.fileName(for: file), $0) } }, step: "\(color)")
+        guard let project else { return }
+        texts?.change(step: "\(color)") {
+            guard let explained else { return [] }
+            let edits = SkinValueEditor.edits(setting: color, to: value, texts: project.texts, explained: explained)
+            return edits.flatMap { file, list in list.map { (project.fileName(for: file), $0) } }
+        }
     }
 
-    func setValue(_ key: SkinKeyRef, to value: String) { setValues([(key, value)], step: key.name) }
+    func setValue(_ key: SkinKeyRef, to value: String) { setValues(step: key.name, [(key, value)]) }
 
-    /// Changes several values of one file as one step.
-    private func setValues(_ values: [(key: SkinKeyRef, value: String)], step: String) {
+    /// Changes several values as one step. Those that are the same already are left alone.
+    private func setValues(step: String, _ values: [(key: SkinKeyRef, value: String)]) {
         guard let project else { return }
-        var current = project.texts, edits: [(name: String, edit: TextEdit)] = []
-        for (key, value) in values where self.value(of: key) ?? "" != value {
-            let edit = SkinValueEditor.set(key.name, to: value, in: current[key.file] ?? "")
-            current[key.file] = SkinValueEditor.apply([edit], to: current[key.file] ?? "")
-            edits.append((project.fileName(for: key.file), edit))
+        texts?.change(step: step) {
+            var current = project.texts, edits: [(name: String, edit: TextEdit)] = []
+            for (key, value) in values where self.value(of: key) ?? "" != value {
+                let edit = SkinValueEditor.set(key.name, to: value, in: current[key.file] ?? "")
+                current[key.file] = SkinValueEditor.apply([edit], to: current[key.file] ?? "")
+                edits.append((project.fileName(for: key.file), edit))
+            }
+            return edits
         }
-        texts?.change(edits, step: step)
     }
 
     /// Moves a picture of the preview by this many points.
@@ -161,10 +170,8 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         guard let picture = SkinStore.shared.art?.pictures[slot], let text = preview?.currentEditor?.textView as? ArtTextView else { return }
         let area = picture.placement.scrolls ? text.artAreas.document : text.artAreas.visible
         let new = picture.offsets(movedBy: dx, dy, in: area.size), keys = SkinCatalog.pictureKeys(for: slot)
-        setValues([(keys[1], new.x), (keys[2], new.y)].compactMap { key, offset in
-            let old = value(of: key).flatMap(Int.init) ?? 0
-            return old == offset ? nil : (key, String(offset))
-        }, step: "move \(slot)")
+        // A picture that is not moved in one direction gets no key for it, unless it has one.
+        setValues(step: "move \(slot)", [(keys[1], new.x), (keys[2], new.y)].filter { $1 != 0 || value(of: $0) != nil }.map { ($0, String($1)) })
     }
 
     func addPicture(to slot: ArtCorner) {
@@ -203,7 +210,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         guard let project, !savesItself.isEmpty else { return }
         let names = savesItself.intersection(project.unsaved).sorted()
         savesItself = []
-        if !names.isEmpty { save(names) }
+        if !names.isEmpty, !project.folderIsMissing { save(names) }
     }
 
     // MARK: opening and closing
@@ -285,8 +292,16 @@ final class DevKitController: NSObject, NSMenuItemValidation {
 
     /// True when the project may be closed: nothing is unsaved, or the user saved it or chose Don't Save.
     func confirmClose() -> Bool {
+        ToolsWindowController.shared.inspector.commitEditing()
         saveInspected()
-        guard let project, !project.unsaved.isEmpty else { return true }
+        guard let project, project.needsSaving else { return true }
+        if project.folderIsMissing {
+            switch DevKitDialogs.ask("The folder of “\(project.name)” was moved or deleted. Do you want to save the project somewhere else?", "Your work is only here now.", ["Save As…", "Don't Save", "Cancel"]) {
+            case 0: return saveElsewhere()
+            case 1: return true
+            default: return false
+            }
+        }
         let files = project.unsaved.sorted().joined(separator: ", ")
         switch DevKitDialogs.ask("Do you want to save the changes to “\(project.name)”?", "Not saved yet: \(files)", ["Save", "Don't Save", "Cancel"]) {
         case 0: return save()
@@ -301,17 +316,39 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     /// Text left by a crash: asks, and reopens the project with it. Returns whether a project was opened.
     private func offerUnsavedProjects() -> Bool {
         for left in recovery.left() {
-            // A folder that is not there now, for example on a disk that is not connected, is asked about another time.
-            guard let project = try? SkinProject(folder: left.folder) else { continue }
-            let files = left.texts.keys.sorted().joined(separator: ", ")
-            if DevKitDialogs.ask("“\(project.name)” has changes that were not saved.", "The DevKit stopped before these files were saved: \(files)", ["Reopen", "Discard Changes"]) == 0 {
-                recovery.restore(left, into: project)
+            let files = left.texts.keys.sorted().joined(separator: ", "), name = left.folder.lastPathComponent
+            let project = try? SkinProject(folder: left.folder)
+            let answer = project != nil
+                ? DevKitDialogs.ask("“\(name)” has changes that were not saved.", "The DevKit stopped before these files were saved: \(files)", ["Reopen", "Later", "Discard Changes"], esc: 1)
+                : DevKitDialogs.ask("“\(name)” has changes that were not saved, but its folder is not there.",
+                                    "If it is on a disk that is not connected, choose Later and connect it. Save As… puts what was not saved into a new folder: \(files)", ["Save As…", "Later", "Discard Changes"], esc: 1)
+            switch answer {
+            case 0:
+                guard let project = project ?? rescue(left) else { continue }
+                let newer = recovery.restore(left, into: project)
                 show(project)
+                newer.forEach { settleConflict($0, in: project) }
+                projectChanged()
                 return true
+            case 2: recovery.forget(left)
+            default: break
             }
-            recovery.forget(left)
         }
         return false
+    }
+
+    /// Text whose folder is gone, as a new project.
+    private func rescue(_ left: ProjectRecovery.Left) -> SkinProject? {
+        guard let place = DevKitDialogs.save("Choose a new folder for the project.", name: left.folder.lastPathComponent, in: nil) else { return nil }
+        do {
+            try SkinTemplates.create(left.texts.mapValues { Data($0.utf8) }, in: place)
+            let project = try SkinProject(folder: place.standardizedFileURL)
+            recovery.forget(left)
+            return project
+        } catch {
+            DevKitDialogs.show(error, "The project could not be saved.")
+            return nil
+        }
     }
 
     // MARK: saving
@@ -320,9 +357,12 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     @discardableResult
     func save(_ names: [String]? = nil) -> Bool {
         guard let project else { return true }
+        if project.folderIsMissing { return askAboutMissingFolder() }
         for name in names ?? project.unsaved.sorted() {
             do { try saveFile(name, of: project) } catch SkinProject.SaveError.folderMissing {
                 return askAboutMissingFolder()
+            } catch is DecideLater {
+                return false
             } catch {
                 DevKitDialogs.show(error, "“\(name)” could not be saved.")
                 return false
@@ -336,15 +376,19 @@ final class DevKitController: NSObject, NSMenuItemValidation {
 
     private func saveFile(_ name: String, of project: SkinProject) throws {
         do { try project.save(name) } catch SkinProject.SaveError.changedOutside {
-            settleConflict(name, in: project)
+            guard settleConflict(name, in: project) else { throw DecideLater() }
             try project.save(name)
         }
     }
+
+    private struct DecideLater: Error {}
 
     // MARK: packing and installing
 
     /// The skin as one file, after saving what is not saved. Nil if the user cancelled or something is wrong, which has been said.
     private func packed(for purpose: String) -> PackedSkin? {
+        ToolsWindowController.shared.inspector.commitEditing()
+        saveInspected()
         guard let project else { return nil }
         if !project.unsaved.isEmpty {
             let files = project.unsaved.sorted().joined(separator: ", ")
@@ -369,7 +413,11 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         let proposed = "\(project.name).\(SkinFormat.npsz.fileExtension)"
         guard var url = DevKitDialogs.save("Everyone who opens this file in Notepad4Mac gets the skin.", name: proposed, in: project.folder.deletingLastPathComponent(), button: "Pack") else { return }
         do {
-            if url.pathExtension.lowercased() != SkinFormat.npsz.fileExtension { url.appendPathExtension(SkinFormat.npsz.fileExtension) }
+            if url.pathExtension.lowercased() != SkinFormat.npsz.fileExtension {
+                url.appendPathExtension(SkinFormat.npsz.fileExtension)
+                // The panel asked about the name without the ending.
+                if FileManager.default.fileExists(atPath: url.path), DevKitDialogs.ask("Replace “\(url.lastPathComponent)”?", "A file with this name is already there.", ["Replace", "Cancel"]) != 0 { return }
+            }
             _ = try SkinPacker.fileName(for: url.deletingPathExtension().lastPathComponent)
             try skin.data.write(to: url, options: .atomic)
             if DevKitDialogs.ask("“\(url.lastPathComponent)” is ready.", leftOutText(skin), ["Show in Finder", "Done"]) == 0 { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -408,20 +456,30 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         projectChanged()
     }
 
-    private func settleConflict(_ name: String, in project: SkinProject) {
-        let answer = DevKitDialogs.ask("\(name) was changed by another program.", "It also has changes here that are not saved.", ["Keep My Version", "Use the Other Version"])
+    /// Returns false if the user wants to decide later. Then saving the file asks again.
+    @discardableResult
+    private func settleConflict(_ name: String, in project: SkinProject) -> Bool {
+        let answer = DevKitDialogs.ask("\(name) was changed by another program.", "It also has changes here that are not saved.", ["Keep My Version", "Use the Other Version", "Decide Later"])
+        guard answer != 2 else { return false }
         project.resolve(name, keepMine: answer == 0)
         texts?.reload()
+        return true
     }
 
     /// Returns true if the project was written to another folder.
     @discardableResult
     private func askAboutMissingFolder() -> Bool {
-        guard let project else { return false }
-        guard DevKitDialogs.ask("The project folder was moved or deleted.", "Your work is still open here.", ["Save As…", "Close Project"]) == 0 else {
-            closeProject()
-            return false
+        switch DevKitDialogs.ask("The project folder was moved or deleted.", "Your work is only open here now. The DevKit asks again when you save or close it.", ["Save As…", "Close Project", "Later"]) {
+        case 0: return saveElsewhere()
+        case 1: closeProject()
+        default: NotificationCenter.default.post(name: Self.didChange, object: self)
         }
+        return false
+    }
+
+    /// Writes the whole project to a new folder and goes on there. Returns false if that did not happen.
+    private func saveElsewhere() -> Bool {
+        guard let project else { return false }
         guard let place = DevKitDialogs.save("Choose a new folder for the project.", name: project.name, in: project.folder.deletingLastPathComponent()) else { return false }
         do {
             try project.move(to: place)
@@ -444,7 +502,6 @@ final class DevKitController: NSObject, NSMenuItemValidation {
 
     // MARK: menu
 
-    /// Actions of the app's own menus that mean the project here. Returns false for all others.
     /// The tools or welcome window if it is in front, and the code editor that is open in it.
     private var frontTool: (window: NSWindow, editor: CodeEditor?)? {
         guard let front = DevKitHooks.keyWindow ?? NSApp.keyWindow else { return nil }
@@ -456,7 +513,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     func enables(_ action: AppAction) -> Bool? {
         guard let (_, editor) = frontTool else { return nil }
         switch action {
-        case .save: return !(project?.unsaved.isEmpty ?? true)
+        case .save: return project?.needsSaving ?? false || ToolsWindowController.shared.inspector.hasPendingValue
         case .closeWindow, .undo, .redo, .cut, .copy, .paste, .delete, .selectAll: return true
         case .find, .replace, .findNext: return editor != nil
         case .saveAs, .print, .timeDate, .goTo: return false   // these would act on the sample text behind this window
@@ -464,11 +521,14 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         }
     }
 
+    /// Actions of the app's own menus that mean the project here. Returns false for all others.
     func handles(_ action: AppAction) -> Bool {
         // A DevKit window in front gets the actions that would otherwise go to the preview behind it.
         if let (front, editor) = frontTool {
             switch action {
-            case .save: if editor != nil, let file = ToolsWindowController.shared.selectedFile { save([file]) } else { save() }
+            case .save:
+                ToolsWindowController.shared.inspector.commitEditing()
+                if editor != nil, let file = ToolsWindowController.shared.selectedFile { save([file]) } else { save() }
             case .closeWindow: front.performClose(nil)
             case .find: editor?.find(.showFindInterface)
             case .replace: editor?.find(.showReplaceInterface)
@@ -484,7 +544,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
             return true
         }
         guard let project, action == .save, let active = ActionRouter.shared.activeController, isSample(active.doc, in: active) else { return false }
-        if !project.unsaved.isEmpty { save() }
+        if project.needsSaving { save() }
         return true
     }
 

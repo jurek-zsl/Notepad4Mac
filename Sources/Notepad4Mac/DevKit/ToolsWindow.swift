@@ -200,7 +200,7 @@ final class ToolsWindowController: NSWindowController, NSWindowDelegate, NSToolb
         window?.title = project.name
         window?.subtitle = (project.folder.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
         window?.representedURL = project.folder
-        window?.isDocumentEdited = !project.unsaved.isEmpty
+        window?.isDocumentEdited = project.needsSaving
         look.selectItem(at: Self.looks.firstIndex(of: AppearanceManager.shared.preference) ?? 0)
 
         let found = DevKitController.shared.problems, blocked = found.contains { $0.severity == .error }

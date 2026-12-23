@@ -100,6 +100,10 @@ final class DevKitScript {
         case "use":      // <label>|<value> of a control in the inspector
             let p = value.components(separatedBy: "|")
             write("use: \(value) \(ToolsWindowController.shared.inspector.use(p[0], p[1]))")
+        case "typein":   // <label>|<value>, without Return
+            let p = value.components(separatedBy: "|")
+            ToolsWindowController.shared.inspector.startTyping(p[0], p[1])
+        case "open": devKit.open(URL(fileURLWithPath: value))
         case "steps": write("steps: level \(devKit.texts?.undo.groupingLevel ?? -1) unsaved \(devKit.project?.unsaved.sorted() ?? []) \(devKit.texts?.view(for: value).string.components(separatedBy: .newlines).prefix(5).joined(separator: " / ") ?? "")")
         case "type": ToolsWindowController.shared.frontEditor.map { $0.textView.insertText(value, replacementRange: $0.textView.selectedRange()) }
         case "code": write("code: \(ToolsWindowController.shared.selectedFile ?? "") \(ToolsWindowController.shared.frontEditor?.report ?? "no editor")")

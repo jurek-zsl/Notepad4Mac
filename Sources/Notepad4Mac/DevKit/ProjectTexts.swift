@@ -6,14 +6,13 @@ import NotepadCore
 /// The project's text files as editable text. The code editor and the inspector both change a file through its one text view here, so ⌘Z takes back
 /// their changes in the order they were made.
 final class ProjectTexts: NSObject, NSTextViewDelegate {
-    let undo = UndoManager()
+    private let steps = ProjectSteps()
+    var undo: UndoManager { steps.undo }
     /// A text was changed, by typing, by the inspector or by undo.
     var onChange: ((_ name: String, _ byInspector: Bool) -> Void)?
     private let project: SkinProject
     private var editors: [String: CodeEditor] = [:]
     private var isInspecting = false, isReloading = false
-    /// The last change of the inspector: more of the same within a second becomes one undo step with it.
-    private var lastStep: (name: String, time: Date)?
 
     init(project: SkinProject) {
         self.project = project
@@ -30,26 +29,23 @@ final class ProjectTexts: NSObject, NSTextViewDelegate {
 
     func view(for name: String) -> NSTextView { editor(for: name).textView }
 
-    /// Changes values. `step` names what is being changed.
-    func change(_ edits: [(name: String, edit: TextEdit)], step: String) {
-        guard !edits.isEmpty else { return }
+    /// Changes values. `step` names what is being changed. `edits` is asked for them when the texts are ready to be changed.
+    func change(step: String, _ edits: () -> [(name: String, edit: TextEdit)]) {
         editors.values.forEach { $0.textView.breakUndoCoalescing() }
-        if let last = lastStep, last.name == step, Date().timeIntervalSince(last.time) < 1, undo.canUndo { undo.undo() }
-        // One change can be several edits, and in more than one file. The marks around them make undo and redo count as the inspector's work too.
-        undo.oneStep {
+        steps.change(step, edits: edits) { edits in
+            // One change can be several edits, and in more than one file. The marks around them make undo and redo count as the inspector's work too.
             markInspecting()
             isInspecting = true
+            defer { isInspecting = false }
             for (name, edit) in edits {
                 let view = view(for: name), range = NSRange(edit.range)
-                guard view.shouldChangeText(in: range, replacementString: edit.replacement) else { continue }
+                guard NSMaxRange(range) <= (view.string as NSString).length, view.shouldChangeText(in: range, replacementString: edit.replacement) else { continue }
                 view.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: edit.replacement, attributes: view.typingAttributes))
                 view.didChangeText()
             }
-            isInspecting = false
             markInspecting()
             undo.setActionName("Change")
         }
-        lastStep = (step, Date())
     }
 
     private func markInspecting() {
@@ -72,7 +68,7 @@ final class ProjectTexts: NSObject, NSTextViewDelegate {
             view.string = text
             view.setSelectedRange(NSRange(location: min(selection.location, (text as NSString).length), length: 0))
             undo.removeAllActions()
-            lastStep = nil
+            steps.endStep()
         }
     }
 
@@ -82,7 +78,7 @@ final class ProjectTexts: NSObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         guard !isReloading, let view = notification.object as? NSTextView, let name = editors.first(where: { $0.value.textView === view })?.key else { return }
-        if !isInspecting { lastStep = nil }
+        if !isInspecting { steps.endStep() }
         onChange?(name, isInspecting)
     }
 }

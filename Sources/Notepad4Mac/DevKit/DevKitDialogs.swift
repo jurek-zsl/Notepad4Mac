@@ -7,15 +7,17 @@ enum DevKitDialogs {
     /// Set by the debug hook: answers waiting to be given, and what was asked.
     static var script: DevKitScript?
 
-    /// Shows an alert and returns the index of the chosen button. The last button is also what Esc does.
+    /// Shows an alert and returns the index of the chosen button. `esc` is what Esc does, the last button if not given: it must never be one
+    /// that loses work.
     @discardableResult
-    static func ask(_ message: String, _ detail: String = "", _ buttons: [String] = ["OK"]) -> Int {
-        if let script { return script.answer("\(message) \(detail) [\(buttons.joined(separator: " | "))]").flatMap { answer in buttons.firstIndex(of: answer) } ?? buttons.count - 1 }
+    static func ask(_ message: String, _ detail: String = "", _ buttons: [String] = ["OK"], esc: Int? = nil) -> Int {
+        let esc = esc ?? buttons.count - 1
+        if let script { return script.answer("\(message) \(detail) [\(buttons.joined(separator: " | "))]").flatMap { answer in buttons.firstIndex(of: answer) } ?? esc }
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = detail
         buttons.forEach { alert.addButton(withTitle: $0) }
-        if buttons.count > 1 { alert.buttons.last?.keyEquivalent = "\u{1B}" }
+        if esc > 0 { alert.buttons[esc].keyEquivalent = "\u{1B}" }
         return alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
     }
 

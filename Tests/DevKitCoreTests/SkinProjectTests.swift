@@ -141,6 +141,35 @@ private final class Folder {
         #expect(settle(project).isEmpty)
     }
 
+    @Test func withoutItsFolderTheProjectNeedsSaving() throws {
+        let folder = try Folder(["notepad.txt": "Name=X\n"])
+        let project = try SkinProject(folder: folder.url)
+        #expect(!project.needsSaving && !project.folderIsMissing)
+        try FileManager.default.removeItem(at: folder.url)
+        #expect(settle(project) == [.folderMissing])
+        #expect(project.needsSaving && project.folderIsMissing && project.unsaved.isEmpty)
+        let other = try Folder([:])
+        try project.move(to: other.url)
+        #expect(!project.needsSaving && !project.folderIsMissing)
+        // Saving finds out as well, and then it is not reported a second time.
+        try FileManager.default.removeItem(at: other.url)
+        project.setText("Name=Y\n", of: "notepad.txt")
+        #expect(throws: SkinProject.SaveError.folderMissing) { try project.save("notepad.txt") }
+        #expect(project.folderIsMissing && settle(project).isEmpty)
+    }
+
+    @Test func anOpenConflictIsAskedAboutAgainWhenSaving() throws {
+        let folder = try Folder(["notepad.txt": "Name=X\n"])
+        let project = try SkinProject(folder: folder.url)
+        project.setText("Name=Mine\n", of: "notepad.txt")
+        project.markChangedOutside("notepad.txt")
+        #expect(throws: SkinProject.SaveError.changedOutside("notepad.txt")) { try project.save("notepad.txt") }
+        #expect(try folder.read("notepad.txt") == "Name=X\n")
+        project.resolve("notepad.txt", keepMine: true)
+        try project.save("notepad.txt")
+        #expect(try folder.read("notepad.txt") == "Name=Mine\n")
+    }
+
     @Test func linksAndFoldersAreSkipped() throws {
         let folder = try Folder(["notepad.txt": "Name=X\n"])
         try FileManager.default.createSymbolicLink(at: folder.url.appendingPathComponent("pledit.txt"), withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))

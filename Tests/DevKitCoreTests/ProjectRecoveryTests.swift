@@ -32,6 +32,23 @@ import Testing
         #expect(store.loadAll().isEmpty)
     }
 
+    @Test func aFileSavedByAnotherProgramAfterTheCrashIsAskedAbout() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try project()
+        first.setText("Name=Mine", of: "notepad.txt"); first.setText("Normal=#111111", of: "pledit.txt")
+        ProjectRecovery(store: store).update(first)
+        let file = first.folder.appendingPathComponent("notepad.txt")
+        try Data("Name=Newer".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date() + 60], ofItemAtPath: file.path)
+
+        let recovery = ProjectRecovery(store: store), left = try #require(recovery.left().first), second = try SkinProject(folder: left.folder)
+        #expect(recovery.restore(left, into: second) == ["notepad.txt"])
+        #expect(second.unsaved == ["notepad.txt", "pledit.txt"])
+        #expect(throws: SkinProject.SaveError.changedOutside("notepad.txt")) { try second.save("notepad.txt") }
+        second.resolve("notepad.txt", keepMine: false)
+        #expect(second.text(of: "notepad.txt")?.string == "Name=Newer" && second.unsaved == ["pledit.txt"])
+    }
+
     @Test func onlyUnsavedFilesAreCopied() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let project = try project(), recovery = ProjectRecovery(store: store)

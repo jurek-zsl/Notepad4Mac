@@ -7,6 +7,7 @@ public final class ProjectRecovery {
     public struct Left {
         public let folder: URL
         public let texts: [String: String]
+        fileprivate let dates: [String: Date]
         fileprivate let ids: [String: UUID]
     }
 
@@ -40,16 +41,22 @@ public final class ProjectRecovery {
         return folders.map { folder in
             let own = snapshots.filter { $0.url.deletingLastPathComponent() == folder }
             return Left(folder: folder, texts: Dictionary(own.map { ($0.url.lastPathComponent, $0.snapshot.text) }) { a, _ in a },
+                        dates: Dictionary(own.map { ($0.url.lastPathComponent, $0.snapshot.savedAt) }) { a, _ in a },
                         ids: Dictionary(own.map { ($0.url.lastPathComponent, $0.snapshot.id) }) { a, _ in a })
         }
     }
 
-    /// Puts the text back into the opened project, still unsaved.
-    public func restore(_ left: Left, into project: SkinProject) {
+    /// Puts the text back into the opened project, still unsaved. Returns the files that another program saved since then: `resolve` settles those.
+    @discardableResult
+    public func restore(_ left: Left, into project: SkinProject) -> [String] {
+        var newer: [String] = []
         for (name, text) in left.texts {
             project.setText(text, of: name)
+            let onDisk = FileStamp(url: project.folder.appendingPathComponent(name))
+            if let date = left.dates[name], let onDisk, onDisk.modified > date, project.unsaved.contains(name) { project.markChangedOutside(name); newer.append(name) }
             ids[project.folder.appendingPathComponent(name).path] = left.ids[name]
         }
+        return newer.sorted()
     }
 
     public func forget(_ left: Left) { left.ids.values.forEach(store.remove(id:)) }

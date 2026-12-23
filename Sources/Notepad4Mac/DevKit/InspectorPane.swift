@@ -13,6 +13,7 @@ final class InspectorPane: NSView {
     /// Bring the rows up to date without building them again, which would interrupt the colour panel or a field that is being typed in.
     private var updates: [() -> Void] = []
     private var shape = ""
+    private weak var builtFor: SkinProject?
     private(set) var part: PartID?
     private var devKit: DevKitController { DevKitController.shared }
 
@@ -76,7 +77,22 @@ final class InspectorPane: NSView {
 
     // MARK: rows
 
+    private var fields: [ValueField] {
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        return all(page).compactMap { $0 as? ValueField }
+    }
+
+    /// Something is typed into a field that did not get to the project yet.
+    var hasPendingValue: Bool { builtFor === devKit.project && fields.contains(where: \.isPending) }
+
+    /// Takes over what is being typed, as Return would. For everything that saves, packs or closes the project.
+    func commitEditing() { if hasPendingValue { fields.filter(\.isPending).forEach { $0.commit() } } }
+
     private func build(_ info: PartInfo?) {
+        // A field that is taken away reports its value. That one belongs to the project it was made for.
+        commitEditing()
+        fields.forEach { $0.onCommit = nil }
+        builtFor = devKit.project
         updates = []
         page.arrangedSubviews.forEach { $0.removeFromSuperview() }
         guard let info else {
@@ -285,6 +301,14 @@ final class InspectorPane: NSView {
 
     // MARK: checks
 
+    /// For the debug hook: types into a field and stays in it.
+    func startTyping(_ label: String, _ value: String) {
+        guard let field = fields.first(where: { $0.accessibilityLabel() == label }) else { return }
+        window?.makeFirstResponder(field)
+        field.currentEditor()?.selectAll(nil)
+        (field.currentEditor() as? NSTextView)?.insertText(value, replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+
     /// For the debug hook: puts a value into the control with this label as if it had been typed or chosen, and says what is in it.
     func use(_ label: String, _ value: String) -> String {
         func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
@@ -343,6 +367,8 @@ private final class ValueField: NSTextField, NSTextFieldDelegate {
     }
 
     private var typed: String { stringValue.trimmingCharacters(in: .whitespaces) }
+
+    var isPending: Bool { currentEditor() != nil && typed != shown }
 
     func controlTextDidChange(_ notification: Notification) { isWrong = !isValid(typed) }
     func controlTextDidEndEditing(_ notification: Notification) { commit() }

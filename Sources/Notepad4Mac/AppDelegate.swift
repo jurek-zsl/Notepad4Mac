@@ -149,7 +149,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !AppSettings.globalHotkey }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        #if DEVKIT
+        if controllers.isEmpty { DevKitController.shared.showPreview() }
+        #else
         if controllers.isEmpty { newWindow() }   // clicked in the Dock while it has no windows
+        #endif
         return true
     }
 }

@@ -59,7 +59,9 @@ public final class SkinProject {
     private var outside: [String: Data] = [:]   // what is on disk for a file with a conflict
     private var watchers: [String: FileChangeWatcher] = [:]
     private var missing: Set<String> = []
-    private var folderIsMissing = false
+    private var otherFiles: [String: Bool] = [:]   // names a skin does not use, and whether they are files
+    /// Seen by `refresh` or when saving. Nothing of the project is on disk then.
+    public private(set) var folderIsMissing = false
 
     public init(folder: URL) throws {
         self.folder = folder
@@ -71,6 +73,8 @@ public final class SkinProject {
 
     public var files: [String: Data] { saved.merging(edited.mapValues(\.data)) { $1 } }
     public var unsaved: Set<String> { Set(edited.keys) }
+    /// Whether closing the project now would lose something.
+    public var needsSaving: Bool { folderIsMissing || !edited.isEmpty }
 
     // MARK: text
 
@@ -106,12 +110,12 @@ public final class SkinProject {
     }
 
     private func write(_ data: Data, to name: String) throws {
-        guard isFolder(folder) else { throw SaveError.folderMissing }
+        guard isFolder(folder) else { folderIsMissing = true; throw SaveError.folderMissing }
         let url = folder.appendingPathComponent(name)
         if let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) {
             guard attributes[.type] as? FileAttributeType == .typeRegular else { throw SaveError.notAFile(name) }
             // Another program may have saved it since the last look.
-            if oversized[name] == nil, let current = try? Data(contentsOf: url), current != saved[name], current != data {
+            if oversized[name] == nil, let current = try? Data(contentsOf: url), current != saved[name] || outside[name] != nil, current != data {
                 outside[name] = current
                 throw SaveError.changedOutside(name)
             }
@@ -130,7 +134,7 @@ public final class SkinProject {
         try SkinTemplates.create(all, in: destination)
         folder = destination
         saved = all
-        edited = [:]; outside = [:]; missing = []; oversized = [:]; unused = []; skipped = []
+        edited = [:]; outside = [:]; missing = []; oversized = [:]; unused = []; skipped = []; otherFiles = [:]
         folderIsMissing = false
         watchers = all.keys.reduce(into: [:]) { $0[$1] = FileChangeWatcher(initial: FileStamp(url: destination.appendingPathComponent($1))) }
     }
@@ -169,6 +173,9 @@ public final class SkinProject {
         return changes
     }
 
+    /// The file on disk is newer than the text here, which `resolve` settles.
+    public func markChangedOutside(_ name: String) { outside[name] = saved[name] }
+
     /// Settles a conflict: keep the text here (still unsaved), or take what the other program wrote.
     public func resolve(_ name: String, keepMine: Bool) {
         guard let theirs = outside.removeValue(forKey: name) else { return }
@@ -185,14 +192,19 @@ public final class SkinProject {
 
     /// The files a skin uses, right inside the folder. Also notes which others are there.
     private func scan() throws -> [String: FileStamp] {
-        var found: [String: FileStamp] = [:], unused: [String] = [], skipped: [String] = []
+        var found: [String: FileStamp] = [:], unused: [String] = [], skipped: [String] = [], others: [String: Bool] = [:]
         for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) where !name.hasPrefix(".") {
             let isKnown = SkinCatalog.fileNames.contains(name.lowercased())
+            // A big folder can hold thousands of these, and this runs all the time: only new ones are looked at.
+            if !isKnown, let isFile = otherFiles[name] { others[name] = isFile; if isFile { unused.append(name) } else { skipped.append(name) }; continue }
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path) else { continue }
-            guard attributes[.type] as? FileAttributeType == .typeRegular else { skipped.append(name); continue }
+            let isFile = attributes[.type] as? FileAttributeType == .typeRegular
+            if !isKnown { others[name] = isFile }
+            guard isFile else { skipped.append(name); continue }
             guard isKnown, let modified = attributes[.modificationDate] as? Date, let size = attributes[.size] as? Int else { unused.append(name); continue }
             found[name] = FileStamp(modified: modified, size: size)
         }
+        otherFiles = others
         self.unused = unused.sorted()
         self.skipped = skipped.sorted()
         return found

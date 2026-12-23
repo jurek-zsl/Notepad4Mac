@@ -73,9 +73,10 @@ final class Inspect: NSObject {
             if event.trackingArea?.owner === self { hover(nil); return true }
             return false   // lets a control that was under the pointer let go of it
         case .leftMouseDown:
-            guard !goesThrough, !isResizeEdge(event.locationInWindow, of: window) else { return false }
-            isSwallowing = true
             let part = part(at: event.locationInWindow, in: window)
+            // The window's buttons reach into the corner. They must not be pressed there either.
+            if goesThrough || isResizeEdge(event.locationInWindow, of: window) && !(part?.id.isCaptionButton ?? false) { return false }
+            isSwallowing = true
             pick(part)
             if let part, case .art = part.id { dragged = (part, event.locationInWindow) }
             return true
@@ -97,7 +98,7 @@ final class Inspect: NSObject {
 
     /// The last few points at the border belong to resizing the window.
     private func isResizeEdge(_ point: NSPoint, of window: NSWindow) -> Bool {
-        window.styleMask.contains(.resizable) && !NSRect(origin: .zero, size: window.frame.size).insetBy(dx: 3, dy: 3).contains(point)
+        window.styleMask.contains(.resizable) && !window.styleMask.contains(.fullScreen) && !NSRect(origin: .zero, size: window.frame.size).insetBy(dx: 3, dy: 3).contains(point)
     }
 
     /// Makes the window report the pointer everywhere, and also when it leaves.
@@ -262,5 +263,9 @@ private final class OutlinePanel: NSPanel {
             part.window.addChildWindow(self, ordered: .above)
         }
     }
+}
+
+private extension PartID {
+    var isCaptionButton: Bool { self == .closeButton || self == .zoomButton || self == .minimizeButton }
 }
 #endif
