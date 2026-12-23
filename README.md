@@ -170,10 +170,13 @@ More skins to download, and a place to share yours, are in [notepad4mac-customiz
 
 <img src="docs/images/devkit.png" alt="Notepad4Mac DevKit: a skin's preview with the menu strip marked, and the inspector with its colours">
 
-**Notepad4Mac DevKit** is a separate, free app for making skins (**Help > Open Notepad4Mac DevKit**, or
+**Notepad4Mac DevKit** is a separate, free app for making skins, themes and plugins (**Help > Open Notepad4Mac DevKit**, or
 `Notepad4Mac-DevKit-<version>-<arch>.dmg` from the [latest release](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)). Point at any part of
 the window to see its name, change colours, fonts and pictures and see them at once, or edit the files in a small code editor that marks
 mistakes. It packs the finished `.npsz` and can install it into your everyday Notepad4Mac, which it otherwise never touches.
+
+**With Claude or Codex:** choose **DevKit > Connect Claude or Codex…**, then ask for what you want, for example “Make a Notepad4Mac theme with the
+colours of a rainy evening”. They see the result in the DevKit and improve it until it fits. More in [docs/devkit-assistants.md](docs/devkit-assistants.md).
 
 [docs/making-skins.md](docs/making-skins.md) has the steps, and lists every file, size and setting. Without the DevKit,
 `Scripts/pack-skin.sh my-skin --watch` packs a folder and reinstalls it on every save.

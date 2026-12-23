@@ -7,8 +7,9 @@ import Testing
     let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("tools-\(UUID().uuidString)")
     private let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../..").standardizedFileURL
     private var previews: [PreviewRequest] = []
+    private var thrownAway: [String] = []
     private lazy var tools = ProjectTools(resources: .init(guides: repo.appendingPathComponent("docs"), skins: repo.appendingPathComponent("Resources/Skins"), offLimits: [root.appendingPathComponent("everyday")]),
-                                          isFontInstalled: { $0 != "Nope" }) { [unowned self] in previews.append($0); return MCPResult([.text("shown")]) }
+                                          isFontInstalled: { $0 != "Nope" }, throwAway: { [unowned self] in thrownAway.append($0.lastPathComponent); try FileManager.default.removeItem(at: $0) }) { [unowned self] in previews.append($0); return MCPResult([.text("shown")]) }
 
     init() throws { try FileManager.default.createDirectory(at: root.appendingPathComponent("everyday/Plugins/a"), withIntermediateDirectories: true) }
     deinit { try? FileManager.default.removeItem(at: root) }
@@ -57,6 +58,18 @@ import Testing
         #expect(try run("write_file", ["folder": path("p"), "file": "main.js", "text": "var = 1"]).contains("JavaScript"), "what is wrong is said at once")
     }
 
+    @Test func aFileCanBeRemoved() throws {
+        try run("create_project", ["kind": "skin", "folder": path("p"), "name": "Mine", "start_from": "Midnight"])
+        #expect(try run("remove_file", ["folder": path("p"), "file": "ART-top-right.png"]).contains("No problems"))
+        #expect(!exists("p/art-top-right.png") && thrownAway == ["art-top-right.png"])
+        refuses("remove_file", ["folder": path("p"), "file": "art-top-right.png"], "no file")
+        try run("create_project", ["kind": "plugin", "folder": path("q"), "name": "Q"])
+        refuses("remove_file", ["folder": path("q"), "file": "plugin.json"], "would be no project")
+        try FileManager.default.createDirectory(atPath: path("q/lib"), withIntermediateDirectories: true)
+        refuses("remove_file", ["folder": path("q"), "file": "lib"], "no file")
+        #expect(exists("q/plugin.json") && exists("q/lib"))
+    }
+
     @Test func nothingOutsideAProjectIsTouched() throws {
         try run("create_project", ["kind": "plugin", "folder": path("p"), "name": "P"]); try run("create_project", ["kind": "skin", "folder": path("s"), "name": "S"])
         try FileManager.default.createSymbolicLink(atPath: path("p/out"), withDestinationPath: root.path)
@@ -64,8 +77,9 @@ import Testing
         for file in ["../x.js", "/etc/x", ".hidden", "a/.git/b", "out/x.js", "link.js", ""] {
             refuses("write_file", ["folder": path("p"), "file": file, "text": "x"], "“")
             refuses("read_file", ["folder": path("p"), "file": file], "“")
+            refuses("remove_file", ["folder": path("p"), "file": file], "“")
         }
-        #expect(!exists("x.js"))
+        #expect(!exists("x.js") && exists("s/notepad.txt"))
         refuses("write_file", ["folder": path("s"), "file": "readme.md", "text": "x"], "notepad.txt")
         refuses("write_file", ["folder": path(""), "file": "a.js", "text": "x"], "create_project")
         refuses("list_files", ["folder": path("")], "create_project")
@@ -122,5 +136,11 @@ import Testing
         #expect(skin.contains("ArtStrength") && skin.contains("Title bar") && skin.contains("Close button"))
         #expect(theme.contains("lineHighlight") && theme.contains("punctuation") && !theme.contains("n4m.process") && theme.contains("apiVersion"))
         #expect(plugin.contains("n4m.commands") && plugin.contains("Permissions"))
+        for guide in [skin, theme, plugin] { #expect(guide.prefix(1500).contains("Sections:")) }
+        #expect(plugin.prefix(1500).contains("The JavaScript API"))
+        let part = try run("read_guide", ["topic": "plugin", "section": "the javascript API"])
+        #expect(part.contains("n4m.commands") && !part.contains("## Panels") && part.contains("Safety you can rely on"), "a section has its smaller ones")
+        #expect(try run("read_guide", ["topic": "skin", "section": "Every part, its keys and its picture pieces"]).contains("Close button"))
+        refuses("read_guide", ["topic": "theme", "section": "Panels"], "Syntax colours")
     }
 }

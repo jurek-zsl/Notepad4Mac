@@ -70,7 +70,8 @@ final class AssistantPreview {
         if let text = request.text, !devKit.showText(text) { notes.append("The text was not changed, because a document of the person is open in the window.") }
         if let type = request.textType?.lowercased() {
             let registry = GrammarStore.shared.registry
-            if let language = registry.language(forExtension: type) ?? registry.grammar(forLanguage: type)?.language { preview.editor.setLanguage(.some(.some(language))) }
+            if ["", "txt", "text"].contains(type) { preview.editor.setLanguage(.some(.none)) }
+            else if let language = registry.language(forExtension: type) ?? registry.grammar(forLanguage: type)?.language { preview.editor.setLanguage(.some(.some(language))) }
             else { notes.append("There are no syntax colours for “\(type)”. Known: \(registry.grammars.map(\.language).sorted().joined(separator: ", ")).") }
         }
         if let theme = request.theme {

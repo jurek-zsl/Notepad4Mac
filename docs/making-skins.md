@@ -23,6 +23,8 @@ Notepad4Mac DevKit is a separate app for making skins: Notepad4Mac with a window
 The DevKit keeps its own settings, skins and plugins. The only thing it ever writes to your everyday Notepad4Mac is a skin you
 **Install**. Unsaved changes survive a crash: the DevKit offers to reopen them.
 
+**Claude or Codex can do it too:** see [Making things with Claude or Codex](devkit-assistants.md).
+
 The rest of this page describes the files, for the code editor or for making a skin by hand.
 
 ## What a skin is

@@ -50,7 +50,7 @@ final class ConnectWindow: NSWindowController, NSWindowDelegate {
         }
         grid.addRow(with: [NSTextField(labelWithString: "Another app"), secondary("With MCP support"), NSGridCell.emptyContentView, NSButton(title: "Copy Settings", target: self, action: #selector(copySettings))])
         grid.rowAlignment = .firstBaseline
-        grid.column(at: 1).width = 170
+        grid.column(at: 1).width = 150
         for column in 2...3 { grid.column(at: column).xPlacement = .fill }
 
         let stack = NSStackView(views: [detail, grid, message])
@@ -99,7 +99,7 @@ final class ConnectWindow: NSWindowController, NSWindowDelegate {
             row.button.isEnabled = !isWorking && state != .notInstalled && (placeProblem == nil || state == .connected)
             row.copy.isEnabled = placeProblem == nil
         }
-        message.stringValue = result?.text ?? placeProblem ?? "Then start a new conversation and ask, for example: “Make a Notepad4Mac theme with the colours of a rainy evening.”"
+        message.stringValue = result?.text ?? placeProblem ?? "Once connected, start a new conversation and ask, for example: “Make a Notepad4Mac theme with the colours of a rainy evening.”"
         message.textColor = result?.isError == true || (result == nil && placeProblem != nil) ? .systemRed : .secondaryLabelColor
         window.map { window in window.contentView?.layoutSubtreeIfNeeded(); window.setContentSize(window.contentView!.fittingSize) }
     }

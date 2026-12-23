@@ -78,10 +78,12 @@ public final class ProjectTools {
 
     private let resources: Resources
     private let isFontInstalled: (String) -> Bool
+    private let throwAway: (URL) throws -> Void
     private let preview: (PreviewRequest) throws -> MCPResult
 
-    public init(resources: Resources, isFontInstalled: @escaping (String) -> Bool, preview: @escaping (PreviewRequest) throws -> MCPResult) {
-        self.resources = resources; self.isFontInstalled = isFontInstalled; self.preview = preview
+    public init(resources: Resources, isFontInstalled: @escaping (String) -> Bool,
+                throwAway: @escaping (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }, preview: @escaping (PreviewRequest) throws -> MCPResult) {
+        self.resources = resources; self.isFontInstalled = isFontInstalled; self.throwAway = throwAway; self.preview = preview
     }
 
     // MARK: the list
@@ -95,7 +97,8 @@ public final class ProjectTools {
         let kinds = ProjectKind.allCases.map(\.rawValue)
         return [
             MCPTool(name: "read_guide", title: "Read the guide", description: "The documentation for making a skin, a theme or a plugin: every file, key, limit and API call. Read it before you write anything.",
-                    properties: ["topic": choice(kinds, "What you are making.")], required: ["topic"], readOnly: true) { [self] in MCPResult([.text(try guide(topic: $0["topic"] as! String))]) },
+                    properties: ["topic": choice(kinds, "What you are making."), "section": text("Only the section with this heading. The whole guide if left out; use this if some of it was cut off.")],
+                    required: ["topic"], readOnly: true) { [self] in MCPResult([.text(try guide(topic: $0["topic"] as! String, section: $0["section"] as? String))]) },
             MCPTool(name: "create_project", title: "Create a project", description: "Makes a new folder with a small, working skin, theme or plugin to build on.", properties: [
                 "kind": choice(kinds, "What to make."), "folder": text("The new folder, as a full path. It must not exist yet, or be empty."), "name": text("Its name, as people will see it."),
                 "author": text("Who makes it."), "start_from": choice(skinNames, "For a skin: copy this bundled skin instead of starting empty."),
@@ -104,6 +107,7 @@ public final class ProjectTools {
             MCPTool(name: "read_file", title: "Read a file", description: "A project's file. A picture comes back as a picture.", properties: ["folder": folder, "file": file], required: ["folder", "file"], readOnly: true, call: read),
             MCPTool(name: "write_file", title: "Write a file", description: "Writes a whole text file into a project and checks the project. Replaces the file if it is there.",
                     properties: ["folder": folder, "file": file, "text": text("The whole new contents.")], required: ["folder", "file", "text"], readOnly: false, call: write),
+            MCPTool(name: "remove_file", title: "Remove a file", description: "Moves a file of a project to the Trash and checks the project.", properties: ["folder": folder, "file": file], required: ["folder", "file"], readOnly: false, call: remove),
             MCPTool(name: "draw_picture", title: "Draw a picture", description: "Draws pixel art from rows of characters and saves it as a .png (may be transparent) or .bmp. Each character is one pixel and stands for a colour of the palette; a dot is transparent.", properties: [
                 "folder": folder, "file": file, "rows": ["type": "array", "items": ["type": "string"], "description": "The rows from top to bottom, all of the same length."],
                 "palette": ["type": "object", "additionalProperties": ["type": "string"], "description": "Colours by character, such as {\"a\": \"#FF8800\", \"b\": \"#00000080\"}."],
@@ -208,6 +212,15 @@ public final class ProjectTools {
         return MCPResult([.text("Saved \(url.lastPathComponent).\n" + (try report(folder, ProjectKind.of(folder) ?? kind)))])
     }
 
+    private func remove(_ arguments: [String: Any]) throws -> MCPResult {
+        let (folder, kind) = try project(arguments), url = try place(arguments, in: folder, kind, writing: true), name = url.lastPathComponent
+        guard try FileManager.default.fileExists(atPath: url.path) && url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw ToolError("There is no file “\(arguments["file"] ?? "")”.") }
+        let left = try PluginFolder(folder).files.keys.map { $0.lowercased() }.filter { $0 != (arguments["file"] as? String ?? "").lowercased() }
+        guard kind == .skin ? left.contains(where: SkinCatalog.fileNames.contains) : left.contains("plugin.json") else { throw ToolError("Without \(name) this would be no project.") }
+        try throwAway(url)
+        return MCPResult([.text("Moved \(name) to the Trash.\n" + (try report(folder, ProjectKind.of(folder) ?? kind)))])
+    }
+
     private func draw(_ arguments: [String: Any]) throws -> MCPResult {
         let (folder, kind) = try project(arguments), url = try place(arguments, in: folder, kind, writing: true)
         guard let rows = arguments["rows"] as? [String], let palette = arguments["palette"] as? [String: String] else { throw ToolError("“rows” is a list of texts and “palette” has a colour text for each character.") }
@@ -308,6 +321,23 @@ public final class ProjectTools {
     }
 
     // MARK: the guide
+
+    private func guide(topic: String, section wanted: String?) throws -> String {
+        let whole = try guide(topic: topic), lines = whole.components(separatedBy: "\n")
+        // The headings of examples do not count.
+        var inCode = false, headings: [(line: Int, level: Int, title: String)] = []
+        for (index, line) in lines.enumerated() {
+            if line.hasPrefix("```") { inCode.toggle() }
+            guard !inCode, let level = ["## ", "### "].firstIndex(where: line.hasPrefix) else { continue }
+            headings.append((index, level, String(line.drop { $0 == "#" }.dropFirst()).replacingOccurrences(of: "`", with: "")))
+        }
+        let names = "Sections: " + headings.map(\.title).joined(separator: "; ")
+        guard let wanted else { return names + "\n(read_guide with “section” reads one of them.)\n\n" + whole }
+        let title = wanted.drop { $0 == "#" || $0 == " " }.replacingOccurrences(of: "`", with: "").lowercased()
+        guard let found = headings.firstIndex(where: { $0.title.lowercased() == title }) else { throw ToolError("There is no such section. " + names) }
+        let end = headings[(found + 1)...].first { $0.level <= headings[found].level }?.line ?? lines.count
+        return lines[headings[found].line..<end].joined(separator: "\n")
+    }
 
     private func guide(topic: String) throws -> String {
         func text(_ name: String) throws -> String { try String(contentsOf: resources.guides.appendingPathComponent(name), encoding: .utf8) }

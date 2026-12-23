@@ -86,8 +86,12 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     /// Puts this text into the preview. False if a document of the person is there.
     func showText(_ text: String) -> Bool {
         guard let preview, preview.isPristine || isSample(preview.doc, in: preview) else { return false }
-        preview.editor.load(text)
+        let decoded = TextCodec.decode(Data(text.utf8)), old = preview.editor.text.utf16.count
+        preview.editor.load(decoded.text)
+        preview.tabs.update(preview.doc.id) { $0.format = decoded.format }
+        preview.refreshStatusBar()
         sampleTab = preview.doc.id
+        preview.editor.onEdit?(0, old, decoded.text.utf16.count)   // loading is no edit, but plugins have to hear of it
         return true
     }
 
