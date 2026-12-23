@@ -74,10 +74,7 @@ final class SkinStore {
         AppearanceManager.shared.themeInputsChanged()
     }
 
-    static var folderURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Notepad4Mac/Skins", isDirectory: true)
-    }
+    static var folderURL: URL { AppPaths.support.appendingPathComponent("Skins", isDirectory: true) }
 
     /// Installed skins as file names (`Phosphor.npsz`, `spider5.wsz`), case-insensitively sorted. The name is the identity,
     /// so the same name in both formats stays distinguishable.

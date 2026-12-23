@@ -223,8 +223,7 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
     /// Where unsaved text is kept while it is typed (NOTEPAD_RECOVERYDIR moves it for tests).
     static let recovery: RecoveryStore = {
         if let dir = ProcessInfo.processInfo.environment["NOTEPAD_RECOVERYDIR"] { return RecoveryStore(directory: URL(fileURLWithPath: dir)) }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return RecoveryStore(directory: support.appendingPathComponent("Notepad4Mac/Recovery", isDirectory: true))
+        return RecoveryStore(directory: AppPaths.support.appendingPathComponent("Recovery", isDirectory: true))
     }()
     private static let recoveryQueue = DispatchQueue(label: "Notepad4Mac.recovery", qos: .utility)
     private static let recoveryDelay: TimeInterval = ProcessInfo.processInfo.environment["NOTEPAD_RECOVERYDELAY"].flatMap(Double.init) ?? 2

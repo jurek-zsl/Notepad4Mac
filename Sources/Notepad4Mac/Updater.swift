@@ -46,8 +46,13 @@ private final class FeedChooser: NSObject, SPUUpdaterDelegate {
 
     /// `N4MFeedBase` in Info.plist moves the feeds to another folder; only update tests use it.
     static func feedURL(base: String?) -> String {
+        #if DEVKIT
+        let name = "devkit-appcast"
+        #else
+        let name = "appcast"
+        #endif
         let folder = base ?? "https://github.com/jurek-zsl/Notepad4Mac/releases/latest/download"
-        return "\(folder)/appcast-\(arch).xml"
+        return "\(folder)/\(name)-\(arch).xml"
     }
 
     func feedURLString(for updater: SPUUpdater) -> String? {

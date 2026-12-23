@@ -105,8 +105,7 @@ final class PluginManager {
 
     var pluginsFolder: URL {
         if let dir = env["NOTEPAD_PLUGINSDIR"] { return URL(fileURLWithPath: dir, isDirectory: true) }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent("Notepad4Mac/Plugins", isDirectory: true)
+        return AppPaths.support.appendingPathComponent("Plugins", isDirectory: true)
     }
 
     /// Plugins that ship inside the app are copied to the plugins folder once, so people can read and edit them (they stay off).

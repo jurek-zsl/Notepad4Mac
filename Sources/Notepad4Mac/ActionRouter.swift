@@ -23,7 +23,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .newWindow: (NSApp.delegate as? AppDelegate)?.newWindow()
         case .exit: NSApp.terminate(nil)
         case .about:
-            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Notepad4Mac", .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""])
+            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: Self.appName, .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""])
         case .appearanceSystem: AppearanceManager.shared.preference = .system
         case .appearanceLight: AppearanceManager.shared.preference = .light
         case .appearanceDark: AppearanceManager.shared.preference = .dark
@@ -220,12 +220,15 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
          .zenWindow, .tabs, .clickableLinks, .continueLists, .syntaxHighlighting, .autoUpdates, .alwaysOnTop, .reopenLastFiles, .globalHotkey].contains(action)
     }
 
+    /// Notepad4Mac, or Notepad4Mac DevKit for the app made with DEVKIT=1.
+    private static let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Notepad4Mac"
+
     func buildMainMenu() -> NSMenu {
         let main = NSMenu()
         // Application menu: Hide/Show only; Exit (Cmd+Q) lives in the File menu like Notepad.
         let appItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Notepad4Mac")
-        appMenu.addItem(withTitle: "Hide Notepad4Mac", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let appMenu = NSMenu(title: Self.appName)
+        appMenu.addItem(withTitle: "Hide \(Self.appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")

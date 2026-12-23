@@ -13,8 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugHooks.applyEnvironmentAppearance()
+        #if !DEVKIT   // the DevKit shows the open project, never a skin or files from last time
         SkinStore.shared.seedBundledSkins()
         SkinStore.shared.restoreSelection()
+        #endif
         PluginManager.shared.start()
         Updater.shared.start()
         NSApp.mainMenu = ActionRouter.shared.buildMainMenu()
@@ -23,6 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         DebugHooks.schedulePluginReport()
         restoreRecoveredDocuments()
+        #if DEVKIT
+        if controllers.isEmpty { newWindow() }
+        DevKitController.shared.start()
+        #else
         reopenLastSession()
         if controllers.isEmpty { newWindow() }
         GlobalHotKey.shared.onPressed = { [weak self] in
@@ -30,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.newWindow()
         }
         if AppSettings.globalHotkey, !GlobalHotKey.shared.register() { AppSettings.globalHotkey = false }   // another app owns the keys
+        #endif
         NSApp.activate(ignoringOtherApps: true)
         // Launch-time measurement hook: quit as soon as the first window is on screen.
         if ProcessInfo.processInfo.environment["NOTEPAD_EXIT_AFTER_SHOW"] != nil {
