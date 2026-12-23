@@ -4,7 +4,7 @@ import DevKitCore
 import NotepadCore
 
 /// The window next to the preview: the project's files, what they set, and what is wrong with them.
-final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTableViewDataSource, NSTableViewDelegate {
+final class ToolsWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSTableViewDataSource, NSTableViewDelegate {
     static let shared = ToolsWindowController()
 
     enum Tab: Int { case inspector, file }
@@ -13,6 +13,7 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
     private let tabs = NSSegmentedControl(labels: ["Inspector", "Code"], trackingMode: .selectOne, target: nil, action: nil)
     private let stage = NSView()
     private let picture = PicturePane()
+    let inspector = InspectorPane()
     private let hint = NSTextField(labelWithString: "Select a file.")
     private let problems = ProblemsPane()
     private let look = NSPopUpButton()
@@ -24,7 +25,6 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
     private var names: [String] = []
     private var folder: URL?
     private(set) var selectedFile: String?
-    private(set) var selectedPart: PartID?
 
     private init() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560), styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -34,6 +34,7 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
         window.tabbingMode = .disallowed
         super.init(window: window)
         build(in: window)
+        window.delegate = self
         SystemLook.follow(window)
         if !window.setFrameUsingName("DevKitTools") { placeBesidePreview() }
         window.setFrameAutosaveName("DevKitTools")
@@ -45,7 +46,7 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
 
     /// Shows a part in the inspector; nil shows the skin as a whole.
     func select(part: PartID?) {
-        selectedPart = part
+        inspector.show(part)
         tabs.selectedSegment = Tab.inspector.rawValue
         showStage()
     }
@@ -93,8 +94,9 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
         top.addArrangedSubview(right)
         all.addArrangedSubview(top)
         all.addArrangedSubview(problems)
-        top.setHoldingPriority(.defaultHigh, forSubviewAt: 0)
-        all.setHoldingPriority(.defaultHigh, forSubviewAt: 1)
+        // More than their neighbours, so these keep their size when the window grows, but less than what moves a divider (490).
+        top.setHoldingPriority(.init(260), forSubviewAt: 0)
+        all.setHoldingPriority(.init(260), forSubviewAt: 1)
         top.arrangedSubviews[0].widthAnchor.constraint(greaterThanOrEqualToConstant: 130).isActive = true
         right.widthAnchor.constraint(greaterThanOrEqualToConstant: 340).isActive = true
         right.heightAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
@@ -192,7 +194,7 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
             close()
             return
         }
-        if folder != project.folder { selectedFile = nil; tabs.selectedSegment = 0 }
+        if folder != project.folder { selectedFile = nil; tabs.selectedSegment = 0; inspector.show(nil) }
         folder = project.folder
         window?.title = project.name
         window?.subtitle = (project.folder.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
@@ -214,8 +216,19 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
         if let file = selectedFile, !names.contains(file) { selectedFile = nil }
         files.reloadData()
         files.selectRowIndexes(selectedFile.flatMap { names.firstIndex(of: $0) }.map { [$0] } ?? [], byExtendingSelection: false)
+        inspector.refresh()
         showStage()
     }
+
+    // ⌘Z in this window is about the project's texts. The fields have no undo of their own: their steps would come in between.
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { DevKitController.shared.texts?.undo }
+    private lazy var fieldEditor: NSTextView = {
+        let editor = NSTextView()
+        editor.isFieldEditor = true
+        editor.allowsUndo = false
+        return editor
+    }()
+    func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? { client is NSTextField ? fieldEditor : nil }
 
     /// Shows a file, and marks a place in it.
     func reveal(file: String, range: Range<Int>?) {
@@ -235,6 +248,8 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
         if tabs.selectedSegment == Tab.file.rawValue, let file = selectedFile, isPicture, let project = DevKitController.shared.project {
             picture.show(file, project.files[file], size: project.oversized[file])
             view = picture
+        } else if tabs.selectedSegment == Tab.inspector.rawValue {
+            view = inspector
         } else {
             view = hint
         }

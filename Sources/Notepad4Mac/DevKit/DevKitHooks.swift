@@ -71,8 +71,9 @@ final class DevKitScript {
         case "enabled": write("enabled: \(value) \(AppAction(rawValue: value).map { ActionRouter.shared.isEnabled($0, in: nil) } ?? false)")
         case "text":     // <file>|<whole text, with \n for line breaks>
             let p = value.split(separator: "|", maxSplits: 1).map(String.init)
-            devKit.project?.setText(p[1].replacingOccurrences(of: "\\n", with: "\n"), of: p[0])
-            devKit.projectChanged()
+            guard let view = devKit.texts?.view(for: p[0]) else { return }
+            view.selectAll(nil)
+            view.insertText(p[1].replacingOccurrences(of: "\\n", with: "\n"), replacementRange: view.selectedRange())   // as if typed
         case "size":     // the preview window's size
             let p = value.split(separator: "x").compactMap { Double($0) }
             devKit.preview?.window?.setContentSize(NSSize(width: p[0], height: p[1]))
@@ -87,6 +88,19 @@ final class DevKitScript {
         case "part": Inspect.shared.outline(SkinCatalog.parts.first { $0.name == value }?.id); write(Inspect.shared.report)
         case "point", "click", "optionclick":   // x,y from the top left of the preview, or of its open menu after "menu:"
             click(value, presses: command != "point", modifiers: command == "optionclick" ? .option : [])
+        case "drag":     // x,y,x,y from the top left of the preview
+            let p = value.split(separator: ",").compactMap { Double($0) }
+            send([(.leftMouseDown, p[0], p[1]), (.leftMouseDragged, (p[0] + p[2]) / 2, (p[1] + p[3]) / 2), (.leftMouseDragged, p[2], p[3]), (.leftMouseUp, p[2], p[3])])
+        case "press":    // a click handed straight to the preview window
+            let p = value.split(separator: ",").compactMap { Double($0) }
+            send([(.leftMouseDown, p[0], p[1]), (.leftMouseUp, p[0], p[1])])
+        case "select": ToolsWindowController.shared.select(part: SkinCatalog.parts.first { $0.name == value }?.id)
+        case "use":      // <label>|<value> of a control in the inspector
+            let p = value.components(separatedBy: "|")
+            write("use: \(value) \(ToolsWindowController.shared.inspector.use(p[0], p[1]))")
+        case "steps": write("steps: level \(devKit.texts?.undo.groupingLevel ?? -1) unsaved \(devKit.project?.unsaved.sorted() ?? []) \(devKit.texts?.view(for: value).string.components(separatedBy: .newlines).prefix(5).joined(separator: " / ") ?? "")")
+        case "undo": devKit.texts?.undo.undo()
+        case "redo": devKit.texts?.undo.redo()
         case "inspected": write(Inspect.shared.report + " preview visible: \(devKit.preview?.window?.isVisible ?? false) menu open: \(devKit.preview?.menuStrip.openPanelForDebug != nil)")
         case "outlinesnap": snapshot(Inspect.shared.outlineWindows.last, to: value)
         case "plugin": write("plugin: \(value) \(PluginManager.shared.setEnabled(value, true))")
@@ -107,6 +121,14 @@ final class DevKitScript {
         case "menus": write("menus: \(NSApp.mainMenu?.items.map { $0.submenu?.title ?? "" } ?? [])")
         case "quit": NSApp.terminate(nil)
         default: write("unknown command \(command)")
+        }
+    }
+
+    private func send(_ events: [(type: NSEvent.EventType, x: Double, y: Double)]) {
+        guard let window = DevKitController.shared.preview?.window else { return }
+        for (type, x, y) in events {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1).map(window.sendEvent)
         }
     }
 

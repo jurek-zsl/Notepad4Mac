@@ -10,6 +10,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     static let didChange = Notification.Name("Notepad4Mac.devKitDidChange")
 
     private(set) var project: SkinProject?
+    private(set) var texts: ProjectTexts?
     private(set) var problems: [Problem] = []
     /// What became of each picture in the preview window.
     private(set) var art: [ArtCorner: ArtResult] = [:]
@@ -18,6 +19,9 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     private let recovery = ProjectRecovery(store: RecoveryStore(directory: AppPaths.support.appendingPathComponent("ProjectRecovery", isDirectory: true)))
     private static let recentKey = "recentProjects"
     private var updateTimer: Timer?
+    /// Files that only the inspector changed since they were last saved. They are saved without asking.
+    private var savesItself: Set<String> = []
+    private var saveTimer: Timer?
     private var checkIsScheduled = false
     private var isBusy = false   // a question is open, or files are being read: do not look at the folder now
 
@@ -80,10 +84,11 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         preview?.window?.makeKeyAndOrderFront(nil)
     }
 
-    /// Call after any change to the project. The preview follows 0.3 seconds after the last one.
-    func projectChanged() {
+    /// Call after any change to the project. The preview follows 0.3 seconds after the last one, or at once for a value of the inspector.
+    func projectChanged(byInspector: Bool = false) {
+        if byInspector, updateTimer != nil { return }   // a colour that is being dragged is shown as it goes, not when it stops
         updateTimer?.invalidate()
-        let timer = Timer(timeInterval: 0.3, repeats: false) { [weak self] _ in self?.updatePreview() }
+        let timer = Timer(timeInterval: byInspector ? 0.05 : 0.3, repeats: false) { [weak self] _ in self?.updatePreview() }
         RunLoop.main.add(timer, forMode: .common)
         updateTimer = timer
     }
@@ -115,6 +120,90 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         let context = SkinCheckContext(base: AppearanceManager.shared.themeWithoutSkin, art: art) { SkinFont.installed($0, size: 11) != nil }
         problems = SkinChecks.check(files: project.files, oversized: project.oversized, unused: project.unused, skipped: project.skipped, context: context)
         NotificationCenter.default.post(name: Self.didChange, object: self)
+    }
+
+    // MARK: values
+
+    /// Where every colour of the skin comes from, as the files are now.
+    var explained: ExplainedTheme? {
+        guard let texts = project?.texts else { return nil }
+        return SkinPalette.explain(pledit: texts[.pledit].map(SkinIni.init(text:)), notepad: texts[.notepad].map(SkinIni.init(text:)), fallback: AppearanceManager.shared.themeWithoutSkin)
+    }
+
+    /// The value a key has in the project; nil if it is missing or empty.
+    func value(of key: SkinKeyRef) -> String? {
+        guard let value = project?.texts[key.file].flatMap({ SkinIni(text: $0).value(key.name) }), !value.isEmpty else { return nil }
+        return value
+    }
+
+    func setColor(_ color: ThemeColor, to value: RGB) {
+        guard let project, let explained else { return }
+        let edits = SkinValueEditor.edits(setting: color, to: value, texts: project.texts, explained: explained)
+        texts?.change(edits.flatMap { file, list in list.map { (project.fileName(for: file), $0) } }, step: "\(color)")
+    }
+
+    func setValue(_ key: SkinKeyRef, to value: String) { setValues([(key, value)], step: key.name) }
+
+    /// Changes several values of one file as one step.
+    private func setValues(_ values: [(key: SkinKeyRef, value: String)], step: String) {
+        guard let project else { return }
+        var current = project.texts, edits: [(name: String, edit: TextEdit)] = []
+        for (key, value) in values where self.value(of: key) ?? "" != value {
+            let edit = SkinValueEditor.set(key.name, to: value, in: current[key.file] ?? "")
+            current[key.file] = SkinValueEditor.apply([edit], to: current[key.file] ?? "")
+            edits.append((project.fileName(for: key.file), edit))
+        }
+        texts?.change(edits, step: step)
+    }
+
+    /// Moves a picture of the preview by this many points.
+    func movePicture(_ slot: ArtCorner, by dx: Int, _ dy: Int) {
+        guard let picture = SkinStore.shared.art?.pictures[slot], let text = preview?.currentEditor?.textView as? ArtTextView else { return }
+        let area = picture.placement.scrolls ? text.artAreas.document : text.artAreas.visible
+        let new = picture.offsets(movedBy: dx, dy, in: area.size), keys = SkinCatalog.pictureKeys(for: slot)
+        setValues([(keys[1], new.x), (keys[2], new.y)].compactMap { key, offset in
+            let old = value(of: key).flatMap(Int.init) ?? 0
+            return old == offset ? nil : (key, String(offset))
+        }, step: "move \(slot)")
+    }
+
+    func addPicture(to slot: ArtCorner) {
+        guard let project, let url = DevKitDialogs.open("Choose a picture for this place. It is copied into the project.", types: ["png", "bmp"], button: "Add", files: true) else { return }
+        do {
+            let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0, limit = SkinPackage.maxArtDimension
+            guard size <= ZipLimits().maxEntryBytes else { throw PictureError(errorDescription: "The file is too large. The limit is \(ZipLimits().maxEntryBytes / 1024 / 1024) MB.") }
+            let data = try Data(contentsOf: url)
+            guard let pixels = ImageInfo.size(of: data) else { throw PictureError(errorDescription: "It is not a readable PNG or BMP picture.") }
+            guard pixels.width <= limit, pixels.height <= limit else { throw PictureError(errorDescription: "It is \(pixels.width) × \(pixels.height). The limit is \(limit) × \(limit).") }
+            try project.addFile(data, named: "\(slot.rawValue).\(data.starts(with: [0x42, 0x4D]) ? "bmp" : "png")")
+            updatePreview()
+        } catch { DevKitDialogs.show(error, "“\(url.lastPathComponent)” could not be added.") }
+    }
+
+    private struct PictureError: LocalizedError { let errorDescription: String? }
+
+    private func textChanged(_ name: String, byInspector: Bool) {
+        guard let project, let text = texts?.view(for: name).string else { return }
+        let wasSaved = !project.unsaved.contains(name)
+        project.setText(text, of: name)
+        if !byInspector { savesItself.remove(name) } else if wasSaved { savesItself.insert(name) }
+        if savesItself.contains(name) {
+            saveTimer?.invalidate()
+            let timer = Timer(timeInterval: 0.3, repeats: false) { [weak self] _ in self?.saveInspected() }
+            RunLoop.main.add(timer, forMode: .common)
+            saveTimer = timer
+        }
+        projectChanged(byInspector: byInspector)
+    }
+
+    /// Saves what only the inspector changed.
+    private func saveInspected() {
+        saveTimer?.invalidate()
+        saveTimer = nil
+        guard let project, !savesItself.isEmpty else { return }
+        let names = savesItself.intersection(project.unsaved).sorted()
+        savesItself = []
+        if !names.isEmpty { save(names) }
     }
 
     // MARK: opening and closing
@@ -160,6 +249,9 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     private func show(_ project: SkinProject) {
         endProject()
         self.project = project
+        let texts = ProjectTexts(project: project)
+        texts.onChange = { [weak self] in self?.textChanged($0, byInspector: $1) }
+        self.texts = texts
         remember(project.folder)
         WelcomeWindow.shared.close()
         updatePreview()
@@ -173,8 +265,11 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     private func endProject() {
         guard project != nil else { return }
         recovery.update(nil)
-        updateTimer?.invalidate()
+        [updateTimer, saveTimer].forEach { $0?.invalidate() }
         updateTimer = nil
+        saveTimer = nil
+        savesItself = []
+        texts = nil
         project = nil
         Inspect.shared.isOn = false
         problems = []
@@ -190,6 +285,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
 
     /// True when the project may be closed: nothing is unsaved, or the user saved it or chose Don't Save.
     func confirmClose() -> Bool {
+        saveInspected()
         guard let project, !project.unsaved.isEmpty else { return true }
         let files = project.unsaved.sorted().joined(separator: ", ")
         switch DevKitDialogs.ask("Do you want to save the changes to “\(project.name)”?", "Not saved yet: \(files)", ["Save", "Don't Save", "Cancel"]) {
@@ -231,6 +327,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
                 DevKitDialogs.show(error, "“\(name)” could not be saved.")
                 return false
             }
+            savesItself.remove(name)
         }
         recovery.update(project)
         projectChanged()
@@ -307,12 +404,14 @@ final class DevKitController: NSObject, NSMenuItemValidation {
             case .folderMissing: askAboutMissingFolder(); return
             }
         }
+        texts?.reload()
         projectChanged()
     }
 
     private func settleConflict(_ name: String, in project: SkinProject) {
         let answer = DevKitDialogs.ask("\(name) was changed by another program.", "It also has changes here that are not saved.", ["Keep My Version", "Use the Other Version"])
         project.resolve(name, keepMine: answer == 0)
+        texts?.reload()
     }
 
     /// Returns true if the project was written to another folder.
@@ -354,6 +453,11 @@ final class DevKitController: NSObject, NSMenuItemValidation {
             case .closeWindow: front.performClose(nil)
             default: return false
             }
+            return true
+        }
+        // With Inspect on, ⌘Z in the preview takes back what was done to the project, such as moving a picture.
+        if Inspect.shared.isOn, action == .undo || action == .redo, let undo = texts?.undo {
+            if action == .undo, undo.canUndo { undo.undo() } else if action == .redo, undo.canRedo { undo.redo() }
             return true
         }
         guard let project, action == .save, let active = ActionRouter.shared.activeController, isSample(active.doc, in: active) else { return false }

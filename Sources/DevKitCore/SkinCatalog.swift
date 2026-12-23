@@ -1,3 +1,4 @@
+import CoreGraphics
 import NotepadCore
 
 /// A key a skin can set.
@@ -180,6 +181,48 @@ public enum SkinCatalog {
         case .bottomRight: return "Bottom right picture"
         case .center: return "Middle picture"
         }
+    }
+}
+
+public extension SkinCatalog {
+    /// What a colour is used for, for a list such as "also colours: title bar, tabs".
+    static func name(of color: ThemeColor) -> String {
+        switch color {
+        case .page: return "page"
+        case .pageText: return "text"
+        case .titleBar: return "title bar"
+        case .inactiveTab, .activeTab: return "tabs"
+        case .menuStrip: return "menu strip"
+        case .menuText: return "menu text"
+        case .hover: return "menu under the pointer"
+        case .border: return "lines and frames"
+        case .scrollTrack: return "scroll bar"
+        case .scrollThumb, .scrollThumbHover: return "scroll handle"
+        case .arrow: return "scroll arrows"
+        case .captionGlyph, .closeHover, .closeHoverGlyph: return "window buttons"
+        case .selection: return "selection"
+        case .caret: return "caret"
+        case .statusBar: return "status bar"
+        case .statusText: return "status bar text"
+        }
+    }
+
+    static func names(of colors: [ThemeColor]) -> [String] {
+        colors.map(name).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+}
+
+public extension ArtPicture {
+    /// The offsets that put the picture this much further right and down, as far as the text area allows.
+    func offsets(movedBy dx: Int, _ dy: Int, in area: CGSize) -> (x: Int, y: Int) {
+        func frame(_ placement: ArtPlacement) -> ArtFrame? {
+            placement.frame(spriteWidth: width, spriteHeight: height, areaWidth: Int(area.width), areaHeight: Int(area.height))
+        }
+        var pinned = placement
+        (pinned.offsetX, pinned.offsetY) = (0, 0)
+        guard let now = frame(placement), let start = frame(pinned) else { return (placement.offsetX, placement.offsetY) }
+        let x = min(max(now.x + dx, 0), Int(area.width) - now.width), y = min(max(now.y + dy, 0), Int(area.height) - now.height)
+        return (x - start.x, y - start.y)
     }
 }
 

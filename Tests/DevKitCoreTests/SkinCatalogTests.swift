@@ -99,3 +99,48 @@ enum Repo {
         for r in SkinLayout.titlebarRects { #expect(sprites.contains { $0.file == "titlebar.bmp" && $0.rect == r }, "\(r)") }
     }
 }
+
+@Suite struct InspectorTextTests {
+    @Test func everyColourHasAName() {
+        for color in ThemeColor.allCases { #expect(!SkinCatalog.name(of: color).isEmpty, "\(color)") }
+    }
+
+    @Test func sharedColoursAreNamedOnce() {
+        #expect(SkinCatalog.names(of: [.titleBar, .activeTab, .menuStrip, .scrollThumb, .scrollThumbHover]) == ["title bar", "tabs", "menu strip", "scroll handle"])
+    }
+}
+
+@Suite struct PictureDragTests {
+    private let art = ArtPicture(width: 96, height: 72, placement: ArtPlacement(anchor: .topRight, offsetX: -10, offsetY: 5))
+
+    private func check(_ art: ArtPicture, _ dx: Int, _ dy: Int, x: Int, y: Int) {
+        let area = CGSize(width: 600, height: 400), before = art.placement.frame(spriteWidth: art.width, spriteHeight: art.height, areaWidth: 600, areaHeight: 400)!
+        let new = art.offsets(movedBy: dx, dy, in: area)
+        var placement = art.placement
+        (placement.offsetX, placement.offsetY) = (new.x, new.y)
+        let after = placement.frame(spriteWidth: art.width, spriteHeight: art.height, areaWidth: 600, areaHeight: 400)!
+        #expect(after.x == before.x + dx || after.x == 0 || after.x + after.width == 600)
+        #expect(after.y == before.y + dy || after.y == 0 || after.y + after.height == 400)
+        #expect(new.x == x && new.y == y, "\(new)")
+    }
+
+    @Test func aDragChangesTheOffsetsByTheSameAmount() { check(art, -30, 12, x: -40, y: 17) }
+
+    @Test func aDragBeyondTheEdgeStopsThere() {
+        check(art, 500, -500, x: 8, y: -8)      // the anchor leaves a margin of 8 points
+        check(art, -5000, 5000, x: -496, y: 320)
+    }
+
+    @Test func aPictureThatJustFitsMovesOnlyWithinItsMargins() {
+        check(ArtPicture(width: 584, height: 384, placement: ArtPlacement(anchor: .center)), 20, 20, x: 8, y: 8)
+    }
+
+    @Test func aPictureThatIsNotShownKeepsItsOffsets() {
+        let new = art.offsets(movedBy: 9, 9, in: CGSize(width: 50, height: 50))
+        #expect(new.x == -10 && new.y == 5)
+    }
+
+    @Test func enlargedPicturesMoveTheSame() {
+        check(ArtPicture(width: 40, height: 40, placement: ArtPlacement(anchor: .bottomLeft, scale: 3)), 7, -9, x: 7, y: -9)
+    }
+}

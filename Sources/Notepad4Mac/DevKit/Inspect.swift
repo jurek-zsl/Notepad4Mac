@@ -31,6 +31,7 @@ final class Inspect: NSObject {
     private var pinnedIndex = 0
     private var hovered: Found?
     private var isSwallowing = false   // the rest of a click that was used to pick a part
+    private var dragged: (part: Found, from: NSPoint)?
     private let pinnedOutline = OutlinePanel(isPinned: true), hoveredOutline = OutlinePanel(isPinned: false)
 
     private override init() {
@@ -74,12 +75,21 @@ final class Inspect: NSObject {
         case .leftMouseDown:
             guard !goesThrough, !isResizeEdge(event.locationInWindow, of: window) else { return false }
             isSwallowing = true
-            pick(part(at: event.locationInWindow, in: window))
+            let part = part(at: event.locationInWindow, in: window)
+            pick(part)
+            if let part, case .art = part.id { dragged = (part, event.locationInWindow) }
             return true
         case .leftMouseDragged:
+            if let dragged { hoveredOutline.show((dragged.part.window, dragged.part.rect.offsetBy(dx: event.locationInWindow.x - dragged.from.x, dy: event.locationInWindow.y - dragged.from.y), nil)) }
             return isSwallowing
         case .leftMouseUp:
-            defer { isSwallowing = false }
+            defer { isSwallowing = false; dragged = nil }
+            if let dragged, case .art(let slot) = dragged.part.id {
+                let dx = Int((event.locationInWindow.x - dragged.from.x).rounded()), dy = Int((dragged.from.y - event.locationInWindow.y).rounded())
+                hovered = nil
+                if dx != 0 || dy != 0 { DevKitController.shared.movePicture(slot, by: dx, dy) }
+                redraw()
+            }
             return isSwallowing
         default: return false
         }
@@ -168,6 +178,12 @@ final class Inspect: NSObject {
     private func label(_ part: Found) -> String { "\(SkinCatalog.part(part.id).name) · \(Int(part.rect.width.rounded())) × \(Int(part.rect.height.rounded()))" }
 
     // MARK: checks
+
+    /// How large a part is on screen now.
+    func size(of id: PartID) -> NSSize? {
+        let all = windows.flatMap { parts(in: $0) }.filter { $0.id == id }
+        return (all.first { $0.index == pinnedIndex } ?? all.first)?.rect.size
+    }
 
     /// What is marked, for the debug hook.
     var report: String {
