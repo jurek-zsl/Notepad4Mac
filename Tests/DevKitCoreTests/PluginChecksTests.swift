@@ -1,5 +1,3 @@
-// Written before the code: remove this line, and #endif at the end, to start on PluginChecks, PluginFolder and PluginTemplates.
-#if PLUGIN_CHECKS
 import Foundation
 @testable import NotepadCore
 import Testing
@@ -28,9 +26,26 @@ import Testing
         }
     }
 
+    @Test func packing() throws {
+        let files = PluginTemplates.theme(name: "Dusk", author: "")
+        #expect(try PluginPackage(zip: PluginPacker.pack(files)).files == files)
+        #expect(throws: (any Error).self) { try PluginPacker.pack(["a.txt": Data()]) }
+    }
+
+    @Test func aFolderIsReadWithoutHiddenFilesAndLinks() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pf-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("a/b"), withIntermediateDirectories: true)
+        for name in ["plugin.json", ".DS_Store", "a/b/c.js"] { try Data(name.utf8).write(to: folder.appendingPathComponent(name)) }
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("out"), withDestinationURL: URL(fileURLWithPath: "/etc"))
+        let project = try PluginFolder(folder)
+        #expect(project.files.keys.sorted() == ["a/b/c.js", "plugin.json"] && project.links == ["out"] && !project.isTooLarge)
+        #expect(throws: (any Error).self) { try PluginFolder(folder.appendingPathComponent("nope")) }
+    }
+
     @Test func brokenManifests() {
         expect(check([:]), .error, "plugin.json", nil, "plugin.json")
-        expect(check(["plugin.json": "{\n\"id\": \"a\",\n}"]), .error, "plugin.json", 3, "JSON")
+        expect(check(["plugin.json": "{\n\"id\": \"a\",\n,}"]), .error, "plugin.json", 3, "JSON")
         expect(check(["plugin.json": "[]"]), .error, "plugin.json", nil, "object")
         expect(check(["plugin.json": "{\"id\":\"a\"}"]), .error, "plugin.json", nil, "name")
         expect(check(["plugin.json": manifest().replacingOccurrences(of: "com.a.b", with: "Com A")]), .error, "plugin.json", 2, "lowercase")
@@ -96,4 +111,3 @@ import Testing
         expect(check(many), .error, nil, nil, "256")
     }
 }
-#endif
