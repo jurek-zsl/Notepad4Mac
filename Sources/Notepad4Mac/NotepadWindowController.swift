@@ -250,6 +250,9 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
         recoveryTimer?.invalidate()
         recoveryTimer = nil
         for tab in tabs.tabs where tab.isDirty {
+            #if DEVKIT
+            if DevKitController.shared.isSample(tab, in: self) { continue }
+            #endif
             if let large = editors[tab.id]?.large {
                 if let journal = large.document.journal() { Self.recoveryQueue.async { try? journal.write() } }
                 continue

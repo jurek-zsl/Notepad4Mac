@@ -110,6 +110,9 @@ final class DocumentIO {
     /// The same for one document, which is brought to the front first so the user sees what the question is about.
     func confirmClose(_ tab: TabItem) -> Bool {
         guard tab.isDirty else { return true }
+        #if DEVKIT
+        if DevKitController.shared.isSample(tab, in: controller) { return true }
+        #endif
         controller.selectTab(tab.id)
         let alert = NSAlert()
         alert.messageText = "Do you want to save changes to \(tab.title)?"

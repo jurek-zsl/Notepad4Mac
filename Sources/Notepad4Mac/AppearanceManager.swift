@@ -55,10 +55,18 @@ final class AppearanceManager {
             base = plugin.base
             cachedExtras = plugin.extras
         }
+        #if DEVKIT
+        themeWithoutSkin = base
+        #endif
         let resolved = SkinStore.shared.theme(fallback: base) ?? base   // skin > plugin theme > Light/Dark/System
         cachedTheme = resolved
         return resolved
     }
+
+    #if DEVKIT
+    /// What a skin's missing or unreadable colours fall back to.
+    private(set) lazy var themeWithoutSkin = Theme.resolve(preference, systemIsDark: systemIsDark)
+    #endif
 
     /// Call after anything the theme depends on changed (preference, system appearance, active skin).
     func themeInputsChanged() {

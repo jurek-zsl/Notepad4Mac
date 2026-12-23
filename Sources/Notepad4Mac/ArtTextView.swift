@@ -166,8 +166,13 @@ final class ArtTextView: NSTextView {
             let x = AppearanceManager.shared.extras, t = AppearanceManager.shared.theme
             Crisp.fill(line, (x.lineHighlight ?? t.page.mixed(with: t.pageText, 0.07)).nsColor)
         }
+        Self.drawArt(visible: artAreas.visible, document: artAreas.document)
+    }
+
+    /// Where fixed and where scrolling pictures go.
+    var artAreas: (visible: NSRect, document: NSRect) {
         let v = visibleRect
-        Self.drawArt(visible: v, document: NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, v.height)))
+        return (v, NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, v.height)))
     }
 
     /// The skin's pictures: fixed ones in the visible area, scrolling ones in the whole document, so they move with the text.

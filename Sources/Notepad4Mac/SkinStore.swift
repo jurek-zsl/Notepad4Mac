@@ -79,6 +79,9 @@ final class SkinStore {
     /// Installed skins as file names (`Phosphor.npsz`, `spider5.wsz`), case-insensitively sorted. The name is the identity,
     /// so the same name in both formats stays distinguishable.
     var installedNames: [String] {
+        #if DEVKIT
+        if DevKitController.shared.project != nil { return [] }   // the preview shows the project and nothing else
+        #endif
         let files = (try? FileManager.default.contentsOfDirectory(at: Self.folderURL, includingPropertiesForKeys: nil)) ?? []
         return files.filter { SkinFormat(fileExtension: $0.pathExtension) != nil }
             .map { $0.lastPathComponent }
@@ -126,6 +129,12 @@ final class SkinStore {
         selectedName = name
         AppearanceManager.shared.themeInputsChanged()
     }
+
+    #if DEVKIT
+    /// Shows the skin of the open project. It has no name, and nothing is saved.
+    func showProject(_ project: SkinPackage) { apply(project, name: nil) }
+    func endProject() { deselect() }
+    #endif
 
     // MARK: live reload
 

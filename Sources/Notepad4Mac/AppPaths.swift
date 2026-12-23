@@ -6,7 +6,11 @@ enum AppPaths {
     private static let applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
 
     #if DEVKIT
-    static let support = applicationSupport.appendingPathComponent("Notepad4Mac DevKit", isDirectory: true)
+    /// DEVKIT_SUPPORT moves it for tests.
+    static let support: URL = {
+        if let dir = ProcessInfo.processInfo.environment["DEVKIT_SUPPORT"] { return URL(fileURLWithPath: dir, isDirectory: true) }
+        return applicationSupport.appendingPathComponent("Notepad4Mac DevKit", isDirectory: true)
+    }()
 
     /// The everyday app's folder. Only "Install in Notepad4Mac" writes there; DEVKIT_EVERYDAYSUPPORT moves it for tests.
     static let everydaySupport: URL = {

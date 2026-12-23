@@ -7,6 +7,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var windowSummary: [String] {
         controllers.map { c in "window: " + c.tabs.tabs.map { $0.title + ($0.id == c.tabs.selectedID ? "*" : "") + ($0.isDirty ? "!" : "") }.joined(separator: ", ") + (c.tabsEnabled ? " [tabs]" : "") }
     }
+    #if DEVKIT
+    var firstController: NotepadWindowController? { controllers.first }
+    #endif
     /// Set when the system handed us files before launch finished (`notepad4mac file.txt`, double-click): those win over
     /// bringing back last time's files.
     private var openedFilesAtLaunch = false
@@ -76,6 +79,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         for controller in controllers where !controller.confirmClose() { return .terminateCancel }
+        #if DEVKIT
+        guard DevKitController.shared.confirmClose() else {
+            if controllers.isEmpty { DevKitController.shared.showPreview() }   // its last window is already gone
+            return .terminateCancel
+        }
+        DevKitController.shared.willQuit()
+        #endif
         // Every document was saved or knowingly discarded, so nothing is left to recover.
         controllers.forEach { $0.discardRecovery() }
         if !controllers.isEmpty { AppSettings.lastSessionWindows = Self.sessionWindows(controllers) }   // not when the last window already closed

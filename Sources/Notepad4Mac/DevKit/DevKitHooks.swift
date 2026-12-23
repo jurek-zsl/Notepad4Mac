@@ -1,0 +1,111 @@
+#if DEVKIT
+import AppKit
+import DevKitCore
+import NotepadCore
+
+/// Hooks for checking the DevKit without a person. They do nothing unless their variable is set.
+///   DEVKIT_OPEN=/folder            open this project instead of the welcome window
+///   DEVKIT_SUPPORT=/folder         keep the DevKit's own files there; DEVKIT_EVERYDAYSUPPORT=/folder does the same for the everyday app's
+///   DEVKIT_DO=/script.txt          run its lines one after another (see `run`) and write what happened to /script.txt.out
+enum DevKitHooks {
+    static func install() {
+        guard let path = ProcessInfo.processInfo.environment["DEVKIT_DO"], let text = try? String(contentsOfFile: path, encoding: .utf8) else { return }
+        let script = DevKitScript(lines: text.split(separator: "\n").map(String.init), output: path + ".out")
+        DevKitDialogs.script = script
+        // Answers at the top are for what the start itself may ask.
+        script.takeAnswers()
+        Timer.scheduledTimer(withTimeInterval: 0.8, repeats: false) { _ in script.next() }
+    }
+}
+
+/// `answer=` lines are used up by the questions that come after them; a question without one gets its last button.
+final class DevKitScript {
+    private var lines: [String]
+    private var answers: [String] = []
+    private let output: String
+    private var log: [String] = []
+
+    init(lines: [String], output: String) { self.lines = lines; self.output = output }
+
+    func answer(_ question: String) -> String? {
+        let answer = answers.isEmpty ? nil : answers.removeFirst()
+        write("asked: \(question) -> \(answer ?? "(last)")")
+        return answer
+    }
+
+    func takeAnswers() { while let line = lines.first, line.hasPrefix("answer=") { answers.append(String(line.dropFirst(7))); lines.removeFirst() } }
+
+    func write(_ line: String) {
+        log.append(line)
+        try? log.joined(separator: "\n").appending("\n").write(toFile: output, atomically: true, encoding: .utf8)
+    }
+
+    func next() {
+        takeAnswers()
+        guard !lines.isEmpty else { return }
+        let parts = lines.removeFirst().split(separator: "=", maxSplits: 1).map(String.init), value = parts.count > 1 ? parts[1] : ""
+        var delay = 0.05
+        if parts[0] == "wait" { delay = Double(value) ?? 0 } else { run(parts[0], value) }
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in self?.next() }
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func run(_ command: String, _ value: String) {
+        let devKit = DevKitController.shared
+        switch command {
+        case "menu":     // an item of the DevKit menu, by title
+            let menu = NSApp.mainMenu?.items.first { $0.title == "DevKit" }?.submenu
+            menu?.update()
+            guard let menu, let index = menu.items.firstIndex(where: { $0.title == value }) else { return write("menu: no \(value)") }
+            write("menu: \(value)\(menu.items[index].isEnabled ? "" : " (disabled)")")
+            menu.performActionForItem(at: index)
+        case "action": if let action = AppAction(rawValue: value) { ActionRouter.shared.perform(action, in: nil) }
+        case "enabled": write("enabled: \(value) \(AppAction(rawValue: value).map { ActionRouter.shared.isEnabled($0, in: nil) } ?? false)")
+        case "text":     // <file>|<whole text, with \n for line breaks>
+            let p = value.split(separator: "|", maxSplits: 1).map(String.init)
+            devKit.project?.setText(p[1].replacingOccurrences(of: "\\n", with: "\n"), of: p[0])
+            devKit.projectChanged()
+        case "size":     // the preview window's size
+            let p = value.split(separator: "x").compactMap { Double($0) }
+            devKit.preview?.window?.setContentSize(NSSize(width: p[0], height: p[1]))
+        case "report":
+            let t = AppearanceManager.shared.theme
+            write("project: \(devKit.project?.name ?? "none") files: \(devKit.project?.files.keys.sorted() ?? []) unsaved: \(devKit.project?.unsaved.sorted() ?? [])")
+            write("menu strip: \(t.menuStrip.hexText) skin: \(SkinStore.shared.isActive) welcome: \(WelcomeWindow.shared.isVisible) recent: \(devKit.recentProjects.map { ($0 as NSString).lastPathComponent })")
+            for p in devKit.problems { write("problem: \(p.severity) \(p.file ?? "-"):\(p.line ?? 0) \(p.message)") }
+        case "snap": snapshot(devKit.preview?.window, to: value)
+        case "welcomesnap": snapshot(WelcomeWindow.shared.window, to: value)
+        case "newskinsnap":   // the real New Skin form, which is then cancelled
+            let script = DevKitDialogs.script
+            DevKitDialogs.script = nil
+            let timer = Timer(timeInterval: 1.2, repeats: false) { _ in self.snapshot(NSApp.modalWindow, to: value); NSApp.abortModal() }
+            RunLoop.main.add(timer, forMode: .common)
+            _ = NewSkinDialog.run()
+            DevKitDialogs.script = script
+        case "menus": write("menus: \(NSApp.mainMenu?.items.map { $0.submenu?.title ?? "" } ?? [])")
+        case "quit": NSApp.terminate(nil)
+        default: write("unknown command \(command)")
+        }
+    }
+
+    /// The window as it is on the screen: drawing standard controls into a bitmap leaves out parts of them. An app may always look at its own
+    /// windows this way, but the function is no longer declared, so it is looked up by name.
+    private func picture(of window: NSWindow) -> CGImage? {
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let onlyThisWindow: UInt32 = 1 << 3, withoutShadow: UInt32 = 1
+        return unsafeBitCast(symbol, to: Capture.self)(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadow)?.takeRetainedValue()
+    }
+
+    private func snapshot(_ window: NSWindow?, to path: String) {
+        if let window, window !== DevKitController.shared.preview?.window, window.isVisible, let image = picture(of: window) {
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            return
+        }
+        guard let view = window?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return write("nothing to draw for \(path)") }
+        view.layoutSubtreeIfNeeded()
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+}
+#endif
