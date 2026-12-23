@@ -62,3 +62,45 @@ public struct Theme: Equatable, Sendable {
         }
     }
 }
+
+/// The colours of a `Theme` by name; plugin themes use the same names in their files.
+public enum ThemeColor: String, CaseIterable, Sendable {
+    case page, pageText, titleBar, inactiveTab, activeTab, menuStrip, menuText, hover, border
+    case scrollTrack, scrollThumb, scrollThumbHover, arrow, captionGlyph, closeHover, closeHoverGlyph
+    case selection, caret, statusBar, statusText
+}
+
+public extension Theme {
+    init(_ color: (ThemeColor) -> RGB) {
+        self.init(page: color(.page), pageText: color(.pageText), titleBar: color(.titleBar), inactiveTab: color(.inactiveTab),
+                  activeTab: color(.activeTab), menuStrip: color(.menuStrip), menuText: color(.menuText), hover: color(.hover),
+                  border: color(.border), scrollTrack: color(.scrollTrack), scrollThumb: color(.scrollThumb), scrollThumbHover: color(.scrollThumbHover),
+                  arrow: color(.arrow), captionGlyph: color(.captionGlyph), closeHover: color(.closeHover), closeHoverGlyph: color(.closeHoverGlyph),
+                  selection: color(.selection), caret: color(.caret), statusBar: color(.statusBar), statusText: color(.statusText))
+    }
+
+    subscript(color: ThemeColor) -> RGB {
+        switch color {
+        case .page: return page
+        case .pageText: return pageText
+        case .titleBar: return titleBar
+        case .inactiveTab: return inactiveTab
+        case .activeTab: return activeTab
+        case .menuStrip: return menuStrip
+        case .menuText: return menuText
+        case .hover: return hover
+        case .border: return border
+        case .scrollTrack: return scrollTrack
+        case .scrollThumb: return scrollThumb
+        case .scrollThumbHover: return scrollThumbHover
+        case .arrow: return arrow
+        case .captionGlyph: return captionGlyph
+        case .closeHover: return closeHover
+        case .closeHoverGlyph: return closeHoverGlyph
+        case .selection: return selection
+        case .caret: return caret
+        case .statusBar: return statusBar
+        case .statusText: return statusText
+        }
+    }
+}

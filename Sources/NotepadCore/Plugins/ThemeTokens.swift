@@ -77,9 +77,7 @@ public struct PluginTheme: Equatable, Sendable {
         return PluginTheme(id: id, label: label, base: Theme.layered(colors, over: base), extras: x)
     }
 
-    static let themeColorKeys = ["page", "pageText", "titleBar", "inactiveTab", "activeTab", "menuStrip", "menuText", "hover", "border",
-                                 "scrollTrack", "scrollThumb", "scrollThumbHover", "arrow", "captionGlyph", "closeHover", "closeHoverGlyph",
-                                 "selection", "caret", "statusBar", "statusText"]
+    static let themeColorKeys = ThemeColor.allCases.map(\.rawValue)
 
     static func color(_ value: JSONValue, _ key: String) throws -> RGB {
         guard var text = value.string else { throw ThemeError.badColor(key) }
