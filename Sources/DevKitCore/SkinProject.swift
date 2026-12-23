@@ -126,10 +126,8 @@ public final class SkinProject {
 
     /// Writes the whole project to another, empty folder and goes on there.
     public func move(to destination: URL) throws {
-        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-        guard try FileManager.default.contentsOfDirectory(atPath: destination.path).allSatisfy({ $0.hasPrefix(".") }) else { throw SaveError.folderNotEmpty }
         let all = files
-        for (name, data) in all { try data.write(to: destination.appendingPathComponent(name), options: .atomic) }
+        try SkinTemplates.create(all, in: destination)
         folder = destination
         saved = all
         edited = [:]; outside = [:]; missing = []; oversized = [:]; unused = []; skipped = []
@@ -189,7 +187,7 @@ public final class SkinProject {
     private func scan() throws -> [String: FileStamp] {
         var found: [String: FileStamp] = [:], unused: [String] = [], skipped: [String] = []
         for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) where !name.hasPrefix(".") {
-            let isKnown = SkinPackage.knownFileNames.contains(name.lowercased())
+            let isKnown = SkinCatalog.fileNames.contains(name.lowercased())
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path) else { continue }
             guard attributes[.type] as? FileAttributeType == .typeRegular else { skipped.append(name); continue }
             guard isKnown, let modified = attributes[.modificationDate] as? Date, let size = attributes[.size] as? Int else { unused.append(name); continue }
