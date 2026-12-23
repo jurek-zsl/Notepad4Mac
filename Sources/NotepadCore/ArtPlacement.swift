@@ -57,7 +57,8 @@ public struct ArtPlacement: Equatable, Sendable {
         }
     }
 
-    private static func prefix(for slot: ArtCorner) -> String {
+    /// What this slot's keys in `notepad.txt` start with.
+    public static func prefix(for slot: ArtCorner) -> String {
         switch slot {
         case .topLeft: return "ArtTopLeft"
         case .topRight: return "ArtTopRight"
