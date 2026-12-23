@@ -56,7 +56,8 @@ cp "Resources/$ICON.icns" "$APP/Contents/Resources/$ICON.icns"
 if ls Resources/Skins/*.npsz >/dev/null 2>&1; then mkdir -p "$APP/Contents/Resources/Skins" && cp Resources/Skins/*.npsz "$APP/Contents/Resources/Skins/"; fi
 # Bundled plugins, if there are any (none now: NoteCode is an example in Examples/Plugins); the app copies them to ~/Library/Application Support/Notepad4Mac/Plugins on first launch, switched off.
 if [ -d Resources/Grammars ]; then mkdir -p "$APP/Contents/Resources/Grammars" && cp Resources/Grammars/*.json "$APP/Contents/Resources/Grammars/"; fi
-[ "${DEVKIT:-}" != "1" ] || { mkdir -p "$APP/Contents/Resources/DevKit" && cp Resources/DevKit/*.json "$APP/Contents/Resources/DevKit/"; }
+[ "${DEVKIT:-}" != "1" ] || { mkdir -p "$APP/Contents/Resources/DevKit" && cp Resources/DevKit/*.json "$APP/Contents/Resources/DevKit/"
+  mkdir "$APP/Contents/Resources/DevKit/Guides" && cp docs/making-*.md "$APP/Contents/Resources/DevKit/Guides/"; }   # what assistants read
 if [ -d Resources/Plugins ]; then mkdir -p "$APP/Contents/Resources/Plugins" && cp -R Resources/Plugins/. "$APP/Contents/Resources/Plugins/"; fi
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

@@ -2,7 +2,7 @@ import Foundation
 
 /// What a new plugin or theme starts from.
 public enum PluginTemplates {
-    /// One command with a menu item and a shortcut, and a status bar item that follows the text.
+    /// A reading time: one command with a menu item and a shortcut, and a status bar item that follows the text.
     public static func plugin(name: String, author: String) -> [String: Data] {
         let slug = slug(name)
         return ["plugin.json": Data("""
@@ -11,29 +11,29 @@ public enum PluginTemplates {
               "name": \(json(name)),
               "version": "1.0.0",
               "apiVersion": 1,\(authorLine(author))
-              "description": "Counts the words of the document.",
+              "description": "Shows how long the document takes to read.",
               "main": "main.js",
               "contributes": {
-                "commands": [{ "id": "\(slug).count", "title": "Count Words" }],
-                "keybindings": [{ "command": "\(slug).count", "key": "ctrl+alt+w" }],
-                "menus": { "Plugins": [{ "command": "\(slug).count", "separatorBefore": true }] },
+                "commands": [{ "id": "\(slug).show", "title": "Show Reading Time" }],
+                "keybindings": [{ "command": "\(slug).show", "key": "ctrl+alt+r" }],
+                "menus": { "Plugins": [{ "command": "\(slug).show", "separatorBefore": true }] },
                 "statusItems": [{ "id": "\(slug).status", "align": "right" }]
               }
             }
 
             """.utf8), "main.js": Data("""
-            function words() {
+            function minutes() {
               var doc = n4m.documents.current();
               if (!doc || doc.large) return 0;   // a file of 16 MB or more has no text here
-              return (doc.text.match(/\\S+/g) || []).length;
+              return Math.ceil((doc.text.match(/\\S+/g) || []).length / 200);
             }
 
             function refresh() {
-              n4m.ui.statusItem('\(slug).status', { text: words() + ' words', tooltip: 'Words in this document' });
+              n4m.ui.statusItem('\(slug).status', { text: minutes() + ' min read', tooltip: 'At 200 words a minute' });
             }
 
-            n4m.commands.register('\(slug).count', function () {
-              n4m.ui.toast('This document has ' + words() + ' words.');
+            n4m.commands.register('\(slug).show', function () {
+              n4m.ui.toast('This takes about ' + minutes() + ' min to read.');
             });
 
             n4m.documents.on('change', refresh);

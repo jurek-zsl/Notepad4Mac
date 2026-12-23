@@ -40,7 +40,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if AppSettings.globalHotkey, !GlobalHotKey.shared.register() { AppSettings.globalHotkey = false }   // another app owns the keys
         #endif
+        #if DEVKIT
+        if !DevKitController.startsQuietly { NSApp.activate(ignoringOtherApps: true) }
+        #else
         NSApp.activate(ignoringOtherApps: true)
+        #endif
         // Launch-time measurement hook: quit as soon as the first window is on screen.
         if ProcessInfo.processInfo.environment["NOTEPAD_EXIT_AFTER_SHOW"] != nil {
             DispatchQueue.main.async { NSApp.terminate(nil) }

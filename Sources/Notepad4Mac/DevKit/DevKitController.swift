@@ -43,12 +43,16 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         every(2) { [weak self] in if let self, self.project != nil { self.recovery.update(self.project) } }
 
         DevKitHooks.install()
+        PreviewPort.listen()
         if let path = ProcessInfo.processInfo.environment["DEVKIT_OPEN"] {
             open(URL(fileURLWithPath: path))
-        } else if !offerUnsavedProjects() {
+        } else if !offerUnsavedProjects(), !Self.startsQuietly {
             WelcomeWindow.shared.show()
         }
     }
+
+    /// An assistant started the app to show something, so it must not come between the person and what they do.
+    static let startsQuietly = CommandLine.arguments.contains("--quiet")
 
     private func every(_ seconds: TimeInterval, _ action: @escaping () -> Void) {
         let timer = Timer(timeInterval: seconds, repeats: true) { _ in action() }
@@ -78,6 +82,14 @@ final class DevKitController: NSObject, NSMenuItemValidation {
 
     /// The sample text, which nobody needs to save.
     func isSample(_ tab: TabItem, in controller: NotepadWindowController) -> Bool { controller === preview && tab.id == sampleTab && tab.url == nil }
+
+    /// Puts this text into the preview. False if a document of the person is there.
+    func showText(_ text: String) -> Bool {
+        guard let preview, preview.isPristine || isSample(preview.doc, in: preview) else { return false }
+        preview.editor.load(text)
+        sampleTab = preview.doc.id
+        return true
+    }
 
     @objc func showPreview() {
         if preview == nil {
@@ -232,7 +244,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     }
 
     @objc func openProject() {
-        if let url = DevKitDialogs.open("Choose a skin's folder, or a packed skin (.npsz).", types: [SkinFormat.npsz.fileExtension]) { open(url) }
+        if let url = DevKitDialogs.open("Choose the folder of a skin, theme or plugin, or a packed skin (.npsz).", types: [SkinFormat.npsz.fileExtension]) { open(url) }
     }
 
     /// Opens a project folder, or unpacks a packed skin into a new folder and opens that.
@@ -240,6 +252,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         guard confirmClose() else { return }
         do {
             var folder = url
+            if isFolder(url), let kind = ProjectKind.of(url), kind != .skin { return openPlugin(url.standardizedFileURL) }
             if SkinFormat.format(ofFileName: url.lastPathComponent) == .npsz, !url.hasDirectoryPath, !isFolder(url) {
                 let files = try SkinPacker.unpack(Data(contentsOf: url))
                 let name = url.deletingPathExtension().lastPathComponent
@@ -251,10 +264,14 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         } catch { DevKitDialogs.show(error, "“\(url.lastPathComponent)” could not be opened.") }
     }
 
+    /// Opens a skin for an assistant. Nothing may be unsaved.
+    func openSkin(_ folder: URL) throws { show(try SkinProject(folder: folder)) }
+
     private func isFolder(_ url: URL) -> Bool { (try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType) == .typeDirectory }
 
     private func show(_ project: SkinProject) {
         endProject()
+        endPlugin()
         self.project = project
         let texts = ProjectTexts(project: project)
         texts.onChange = { [weak self] in self?.textChanged($0, byInspector: $1) }
@@ -383,6 +400,92 @@ final class DevKitController: NSObject, NSMenuItemValidation {
 
     private struct DecideLater: Error {}
 
+    // MARK: themes and plugins
+
+    /// The folder of the open theme or plugin. It is shown live, but not edited here.
+    private(set) var pluginFolder: URL?
+    /// What the person agreed to for each folder, until the app quits.
+    private var accepted: [String: String] = [:]
+    private var declined: Set<String> = []
+
+    /// A program from a project folder only runs after the person agreed, and again when it asks for something else.
+    func mayRun(_ manifest: PluginManifest) -> Bool {
+        manifest.main == nil || pluginFolder.map { accepted[$0.path] == manifest.permissionFingerprint } ?? false
+    }
+
+    private func openPlugin(_ folder: URL) {
+        beginPlugin(folder)
+        declined.remove(folder.path)   // they opened it themselves, so they can be asked again
+        if askToRun(default: 1) { PluginManager.shared.reload() }
+        PluginLogWindow.shared.show()
+    }
+
+    func beginPlugin(_ folder: URL) {
+        guard pluginFolder != folder else { return PluginManager.shared.refreshProject() }
+        endProject()
+        ToolsWindowController.shared.close()
+        WelcomeWindow.shared.close()
+        pluginFolder = folder
+        remember(folder)
+        PluginManager.shared.projectFolder = folder
+    }
+
+    private func endPlugin() {
+        guard pluginFolder != nil else { return }
+        pluginFolder = nil
+        PluginManager.shared.projectFolder = nil
+    }
+
+    private var pluginManifest: PluginManifest? { pluginFolder == nil ? nil : PluginManager.shared.plugins.first?.manifest }
+    var pluginNeedsPermission: Bool { pluginManifest.map { !mayRun($0) } ?? false }
+    /// They said no. An assistant cannot have the question asked again, not even with other permissions.
+    var pluginWasDeclined: Bool { pluginFolder.map { declined.contains($0.path) } ?? false }
+
+    /// Asks whether the open plugin may run. True if it may now. `default` is the button Return presses: 0 is Cancel.
+    func askToRun(default choice: Int) -> Bool {
+        guard let folder = pluginFolder, let manifest = pluginManifest else { return false }
+        if mayRun(manifest) { return true }
+        var lines = [folder.path, "", manifest.permissions.isEmpty ? "It asks for no special permissions." : "It asks to:"]
+        lines += manifest.permissionSummaries.map { "•  " + $0 }
+        if manifest.permissions.contains(.network) { lines.append("    Hosts: " + (manifest.hosts.isEmpty ? "none, so it cannot connect anywhere" : manifest.hosts.joined(separator: ", "))) }
+        lines += ["", "A plugin is a program that runs on your Mac. This one may have been written by an assistant such as Claude or Codex. It starts again whenever its files change, until you quit the DevKit."]
+        let buttons = choice == 0 ? ["Cancel", "Run"] : ["Run", "Cancel"]
+        let answer = DevKitDialogs.ask("Run the plugin “\(manifest.name)” in the DevKit?", lines.joined(separator: "\n"), buttons, esc: buttons.firstIndex(of: "Cancel"))
+        // The files can have changed while the question was open, so what was shown is what counts.
+        if buttons[answer] == "Run" { accepted[folder.path] = manifest.permissionFingerprint } else { declined.insert(folder.path) }
+        return pluginManifest.map(mayRun) ?? false
+    }
+
+    /// The switch in Manage Plugins.
+    func setPluginRuns(_ on: Bool) -> Bool {
+        if on { guard askToRun(default: 1) else { return false } } else if let pluginFolder { accepted[pluginFolder.path] = nil }
+        PluginManager.shared.reload()
+        return true
+    }
+
+    var pluginProblems: [ProjectProblem] {
+        guard let pluginFolder, let plugin = try? PluginFolder(pluginFolder) else { return [ProjectProblem(.error, nil, nil, "The folder cannot be read.")] }
+        return PluginChecks.check(files: plugin.files, links: plugin.links, isTooLarge: plugin.isTooLarge) { SkinFont.installed($0, size: 11) != nil }
+    }
+
+    func pluginWasReloaded() {
+        pluginProblems.forEach { PluginManager.shared.log($0.description) }
+        if pluginNeedsPermission { PluginManager.shared.log("The plugin does not run yet. Turn it on in Plugins > Manage Plugins.") }
+        // A theme is made to be looked at.
+        let plugins = PluginManager.shared, themes = plugins.themeMenuEntries
+        if let first = themes.first, !themes.contains(where: { plugins.isThemeSelected($0.id) }) { plugins.selectTheme(first.id) }
+    }
+
+    private func packPlugin(_ folder: URL) {
+        let errors = pluginProblems.filter { $0.severity == .error }
+        guard errors.isEmpty else { return _ = DevKitDialogs.ask("The project cannot be packed.", errors.prefix(10).map(\.description).joined(separator: "\n")) }
+        do {
+            let plugin = try PluginFolder(folder), data = try PluginPacker.pack(plugin.files)
+            savePackage(data, name: pluginManifest?.id ?? folder.lastPathComponent, fileExtension: "n4mplugin", next: folder, message: "Everyone who installs this file in Notepad4Mac gets it.",
+                        detail: plugin.links.isEmpty ? "" : "Left out, because they are links: " + plugin.links.joined(separator: ", "))
+        } catch { DevKitDialogs.show(error, "The project cannot be packed.") }
+    }
+
     // MARK: packing and installing
 
     /// The skin as one file, after saving what is not saved. Nil if the user cancelled or something is wrong, which has been said.
@@ -409,18 +512,22 @@ final class DevKitController: NSObject, NSMenuItemValidation {
     }
 
     @objc func pack() {
+        if let pluginFolder { return packPlugin(pluginFolder) }
         guard let project, let skin = packed(for: "packing") else { return }
-        let proposed = "\(project.name).\(SkinFormat.npsz.fileExtension)"
-        guard var url = DevKitDialogs.save("Everyone who opens this file in Notepad4Mac gets the skin.", name: proposed, in: project.folder.deletingLastPathComponent(), button: "Pack") else { return }
+        savePackage(skin.data, name: project.name, fileExtension: SkinFormat.npsz.fileExtension, next: project.folder, message: "Everyone who opens this file in Notepad4Mac gets the skin.", detail: leftOutText(skin))
+    }
+
+    private func savePackage(_ data: Data, name: String, fileExtension: String, next folder: URL, message: String, detail: String) {
+        guard var url = DevKitDialogs.save(message, name: "\(name).\(fileExtension)", in: folder.deletingLastPathComponent(), button: "Pack") else { return }
         do {
-            if url.pathExtension.lowercased() != SkinFormat.npsz.fileExtension {
-                url.appendPathExtension(SkinFormat.npsz.fileExtension)
+            if url.pathExtension.lowercased() != fileExtension {
+                url.appendPathExtension(fileExtension)
                 // The panel asked about the name without the ending.
                 if FileManager.default.fileExists(atPath: url.path), DevKitDialogs.ask("Replace “\(url.lastPathComponent)”?", "A file with this name is already there.", ["Replace", "Cancel"]) != 0 { return }
             }
             _ = try SkinPacker.fileName(for: url.deletingPathExtension().lastPathComponent)
-            try skin.data.write(to: url, options: .atomic)
-            if DevKitDialogs.ask("“\(url.lastPathComponent)” is ready.", leftOutText(skin), ["Show in Finder", "Done"]) == 0 { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            try data.write(to: url, options: .atomic)
+            if DevKitDialogs.ask("“\(url.lastPathComponent)” is ready.", detail, ["Show in Finder", "Done"]) == 0 { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         } catch { DevKitDialogs.show(error, "The package could not be saved.") }
     }
 
@@ -495,6 +602,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
 
     /// Reads the folder again now and shows what is in it.
     @objc func reload() {
+        if pluginFolder != nil { return PluginManager.shared.reload() }
         lookForOutsideChanges()
         lookForOutsideChanges()   // a change counts once two looks see the same
         updatePreview()
@@ -576,14 +684,15 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         if Inspect.shared.isOn { showPreview() }
     }
 
-    @objc private func showTools() { ToolsWindowController.shared.show() }
+    @objc private func showTools() { if pluginFolder != nil { PluginLogWindow.shared.show() } else { ToolsWindowController.shared.show() } }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(toggleInspect):
             item.state = Inspect.shared.isOn ? .on : .off
             return project != nil
-        case #selector(reload), #selector(showTools): return project != nil
+        case #selector(reload), #selector(showTools): return project != nil || pluginFolder != nil
+        case #selector(pack) where pluginFolder != nil: return true
         case #selector(pack), #selector(install): return project != nil && !problems.contains { $0.severity == .error }
         default: return true
         }

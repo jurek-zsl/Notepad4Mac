@@ -111,8 +111,8 @@ import Testing
 
     @Test func thePreviewGetsWhatWasAsked() throws {
         try run("create_project", ["kind": "theme", "folder": path("t"), "name": "T"])
-        #expect(try run("preview_project", ["folder": path("t"), "width": 900, "appearance": "dark", "text": "hi", "text_type": "swift"]) == "shown")
-        #expect(previews == [PreviewRequest(folder: path("t"), kind: .theme, width: 900, appearance: "dark", text: "hi", textType: "swift")])
+        #expect(try run("preview_project", ["folder": path("t"), "width": 900, "appearance": "dark", "text": "hi", "text_type": "swift", "theme": "t"]) == "shown")
+        #expect(previews == [PreviewRequest(folder: path("t"), kind: .theme, width: 900, appearance: "dark", text: "hi", textType: "swift", theme: "t")])
         refuses("preview_project", ["folder": path("t"), "width": 9], "width")
         refuses("preview_project", ["folder": path("t"), "command": "a.b"], "command")
     }

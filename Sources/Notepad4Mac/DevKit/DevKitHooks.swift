@@ -82,6 +82,7 @@ final class DevKitScript {
         case "report":
             let t = AppearanceManager.shared.theme
             write("project: \(devKit.project?.name ?? "none") files: \(devKit.project?.files.keys.sorted() ?? []) unsaved: \(devKit.project?.unsaved.sorted() ?? [])")
+            if let folder = devKit.pluginFolder { write("plugin project: \(folder.lastPathComponent) needs permission: \(devKit.pluginNeedsPermission)\n\(PluginManager.shared.report())\(PluginManager.shared.logText)") }
             write("menu strip: \(t.menuStrip.hexText) skin: \(SkinStore.shared.isActive) welcome: \(WelcomeWindow.shared.isVisible) recent: \(devKit.recentProjects.map { ($0 as NSString).lastPathComponent })")
             for p in devKit.problems { write("problem: \(p.severity) \(p.file ?? "-"):\(p.line ?? 0) \(p.message)") }
         case "snap": snapshot(devKit.preview?.window, to: value)
@@ -159,17 +160,8 @@ final class DevKitScript {
         }
     }
 
-    /// The window as it is on the screen: drawing standard controls into a bitmap leaves out parts of them. An app may always look at its own
-    /// windows this way, but the function is no longer declared, so it is looked up by name.
-    private func picture(of window: NSWindow) -> CGImage? {
-        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
-        let onlyThisWindow: UInt32 = 1 << 3, withoutShadow: UInt32 = 1
-        return unsafeBitCast(symbol, to: Capture.self)(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadow)?.takeRetainedValue()
-    }
-
     private func snapshot(_ window: NSWindow?, to path: String) {
-        if let window, window !== DevKitController.shared.preview?.window, window.isVisible, let image = picture(of: window) {
+        if let window, window !== DevKitController.shared.preview?.window, window.isVisible, let image = WindowPicture.onScreen(window) {
             try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
             return
         }

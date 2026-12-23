@@ -27,12 +27,27 @@ public struct PreviewRequest: Codable, Equatable, Sendable {
     public var text: String?
     /// A file extension, for syntax colours.
     public var textType: String?
+    /// The id of one of the project's themes.
+    public var theme: String?
     public var command: String?
 
-    public init(folder: String, kind: ProjectKind, width: Int? = nil, height: Int? = nil, appearance: String? = nil, windowStyle: String? = nil, text: String? = nil, textType: String? = nil, command: String? = nil) {
+    public init(folder: String, kind: ProjectKind, width: Int? = nil, height: Int? = nil, appearance: String? = nil, windowStyle: String? = nil, text: String? = nil, textType: String? = nil, theme: String? = nil, command: String? = nil) {
         self.folder = folder; self.kind = kind; self.width = width; self.height = height; self.appearance = appearance
-        self.windowStyle = windowStyle; self.text = text; self.textType = textType; self.command = command
+        self.windowStyle = windowStyle; self.text = text; self.textType = textType; self.theme = theme; self.command = command
     }
+}
+
+/// What the app answers. A preview takes a moment, so the answer is asked for until it is there.
+public struct PreviewReply: Codable, Equatable, Sendable {
+    public enum State: String, Codable, Sendable {
+        case working, done, failed
+        /// The person has to allow the plugin first.
+        case waiting
+    }
+    public var state: State
+    public var text: String
+    public var png: Data?
+    public init(_ state: State, _ text: String = "", png: Data? = nil) { self.state = state; self.text = text; self.png = png }
 }
 
 /// The tools an assistant gets.
@@ -99,9 +114,10 @@ public final class ProjectTools {
                 return MCPResult([.text(try report(url, kind))])
             },
             MCPTool(name: "preview_project", title: "Preview a project", description: "Shows the project in the DevKit's window on this Mac and returns a picture of it, with the problems and, for a plugin, its log. Settings stay until you change them.", properties: [
-                "folder": folder, "width": number("Window width in points, 300 to 2000."), "height": number("Window height in points, 200 to 1400."),
+                "folder": folder, "width": number("Window width in points, 300 to 2000. A plugin's status items need about 800."), "height": number("Window height in points, 200 to 1400."),
                 "appearance": choice(["light", "dark"], "The look behind the skin or theme."), "window_style": choice(["windows", "macos"], "The app's own title bar, or the Mac's."),
                 "text": text("The text to show in the page."), "text_type": text("A file extension such as swift or md, to show the text with syntax colours."),
+                "theme": text("For a project with several themes: the id of the one to show. The first if left out."),
                 "command": text("For a plugin: the id of one of its commands to run first."),
             ], required: ["folder"], readOnly: false, call: show),
             MCPTool(name: "pack_project", title: "Pack a project", description: "Makes the file to share: .npsz for a skin, .n4mplugin for a theme or plugin. Refuses a project with errors.", properties: [
@@ -259,7 +275,7 @@ public final class ProjectTools {
         if command != nil, kind != .plugin { throw ToolError("Only a plugin has a “command” to run.") }
         guard text?.utf8.count ?? 0 <= 200_000 else { throw ToolError("“text” is too long for a preview.") }
         return try preview(PreviewRequest(folder: folder.path, kind: kind, width: try number("width", 300...2000), height: try number("height", 200...1400), appearance: arguments["appearance"] as? String,
-                                          windowStyle: arguments["window_style"] as? String, text: text, textType: arguments["text_type"] as? String, command: command))
+                                          windowStyle: arguments["window_style"] as? String, text: text, textType: arguments["text_type"] as? String, theme: arguments["theme"] as? String, command: command))
     }
 
     private func pack(_ arguments: [String: Any]) throws -> MCPResult {
