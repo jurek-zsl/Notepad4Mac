@@ -1,5 +1,32 @@
 # Making a Notepad4Mac skin (`.npsz`)
 
+## With Notepad4Mac DevKit
+
+Notepad4Mac DevKit is a separate app for making skins: Notepad4Mac with a window of tools beside it. Choose
+**Help > Open Notepad4Mac DevKit** in Notepad4Mac; if you do not have it yet, that takes you to the download page.
+
+![A skin in the DevKit: the preview with the menu strip marked, and the tools](images/devkit.png)
+
+1. **Start.** Choose **New Skin…** and start from an empty skin or from one of the six bundled ones, or **Open…** a folder or an
+   `.npsz`. A project is an ordinary folder with the files described below; nothing is added to it.
+2. **Find out what is what.** Switch on **Inspect** (`⌥⌘I`) and move the pointer over the preview: every part shows its name and size. Click one to pin it.
+   Menus you open stay open, and a click does nothing else, not even on the close button; hold `⌥` to click as usual.
+3. **Change it.** The **Inspector** shows the part's colours, fonts and pictures, where each value is written, and what else uses it.
+   Changes show in the preview straight away and are saved at once. Only that value changes in the file: your comments and spacing stay. A
+   pinned picture can be dragged to its place in the preview.
+4. **Or write it.** Click a file to edit its text, with colours, line numbers and find (`⌘F`). `⌘S` saves. `⌘Z` takes back changes of both kinds in order.
+   You can also use another editor at the same time: the DevKit notices when a file is saved, and asks if you changed it in both.
+5. **Fix the problems.** The list at the bottom says what the app would refuse (red) or ignore or correct (orange), and why. A click shows the place.
+6. **Share it.** **Pack…** (`⌥⌘P`) makes the `.npsz` and leaves out files a skin does not use. **Install** puts it into your everyday
+   Notepad4Mac, where View > Skins lists it.
+
+The DevKit keeps its own settings, skins and plugins. The only thing it ever writes to your everyday Notepad4Mac is a skin you
+**Install**. Unsaved changes survive a crash: the DevKit offers to reopen them.
+
+The rest of this page describes the files, for the code editor or for making a skin by hand.
+
+## What a skin is
+
 A `.npsz` is a zip file, laid out like a Winamp `.wsz`, plus pictures that are drawn for this app. Rename a finished
 zip to `.npsz`, then **View > Skins > Install Skin…** (or drop it into **Open Skins Folder**).
 
@@ -130,9 +157,9 @@ Unzip one into a folder to start from it:
 unzip Resources/Skins/Phosphor.npsz -d my-skin
 ```
 
-## Packing and trying a skin
+## Without the DevKit
 
-`Scripts/pack-skin.sh` turns the folder into an `.npsz`, after checking it against the limits above (picture sizes,
+`Scripts/pack-skin.sh` in this repository turns the folder into an `.npsz`, after checking it against the limits above (picture sizes,
 file sizes, number of files) and telling you what is wrong in plain words:
 
 ```

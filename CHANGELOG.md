@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0
+
+- **Notepad4Mac DevKit:** a second, separate app for making skins, opened from **Help > Open Notepad4Mac DevKit** (or its own download). Point at any part of
+  the window to see its name; change its colours, fonts and pictures and see them at once, or edit the files in a code editor that marks mistakes;
+  then pack the skin or install it into Notepad4Mac. It keeps its own settings and folders. Themes and plugins come later.
+- **Fixed:** in the Windows-style frame, menus that a plugin adds or removes no longer go missing from the menu strip once a menu has been opened.
+
 ## 1.6.0
 
 - **View > Syntax Highlighting:** a new setting, off by default, that colours the text of a file in one of 20 languages, chosen by its extension. It only

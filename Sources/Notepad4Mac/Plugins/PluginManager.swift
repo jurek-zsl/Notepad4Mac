@@ -812,7 +812,12 @@ extension MenuModel {
     /// The menus as this app shows them: plugin contributions and themes applied. `listing` also fills in the installed skins and
     /// recent files (done when a menu opens, so they are current).
     static func appMenus(listing: Bool = false) -> [MenuSpec] {
-        menus(skinNames: listing ? SkinStore.shared.installedNames : [], recentPaths: listing ? ActionRouter.recentPaths : [],
-              themes: PluginManager.shared.themeMenuEntries, plugins: PluginManager.shared.menuContributions)
+        #if DEVKIT
+        let offersDevKit = false
+        #else
+        let offersDevKit = true
+        #endif
+        return menus(skinNames: listing ? SkinStore.shared.installedNames : [], recentPaths: listing ? ActionRouter.recentPaths : [],
+              themes: PluginManager.shared.themeMenuEntries, offersDevKit: offersDevKit, plugins: PluginManager.shared.menuContributions)
     }
 }

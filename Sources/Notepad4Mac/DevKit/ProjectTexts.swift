@@ -30,27 +30,25 @@ final class ProjectTexts: NSObject, NSTextViewDelegate {
 
     func view(for name: String) -> NSTextView { editor(for: name).textView }
 
-
     /// Changes values. `step` names what is being changed.
     func change(_ edits: [(name: String, edit: TextEdit)], step: String) {
         guard !edits.isEmpty else { return }
         editors.values.forEach { $0.textView.breakUndoCoalescing() }
-        undo.closeGroups()
         if let last = lastStep, last.name == step, Date().timeIntervalSince(last.time) < 1, undo.canUndo { undo.undo() }
         // One change can be several edits, and in more than one file. The marks around them make undo and redo count as the inspector's work too.
-        undo.beginUndoGrouping()
-        markInspecting()
-        isInspecting = true
-        for (name, edit) in edits {
-            let view = view(for: name), range = NSRange(edit.range)
-            guard view.shouldChangeText(in: range, replacementString: edit.replacement) else { continue }
-            view.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: edit.replacement, attributes: view.typingAttributes))
-            view.didChangeText()
+        undo.oneStep {
+            markInspecting()
+            isInspecting = true
+            for (name, edit) in edits {
+                let view = view(for: name), range = NSRange(edit.range)
+                guard view.shouldChangeText(in: range, replacementString: edit.replacement) else { continue }
+                view.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: edit.replacement, attributes: view.typingAttributes))
+                view.didChangeText()
+            }
+            isInspecting = false
+            markInspecting()
+            undo.setActionName("Change")
         }
-        isInspecting = false
-        markInspecting()
-        undo.setActionName("Change")
-        undo.closeGroups()
         lastStep = (step, Date())
     }
 
@@ -87,10 +85,5 @@ final class ProjectTexts: NSObject, NSTextViewDelegate {
         if !isInspecting { lastStep = nil }
         onChange?(name, isInspecting)
     }
-}
-
-private extension UndoManager {
-    /// Ends the undo step that is open. The one the undo manager opens by itself lasts until the next event, which can take in several changes.
-    func closeGroups() { while groupingLevel > 0 { endUndoGrouping() } }
 }
 #endif

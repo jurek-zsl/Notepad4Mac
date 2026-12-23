@@ -27,6 +27,9 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .exit: NSApp.terminate(nil)
         case .about:
             NSApp.orderFrontStandardAboutPanel(options: [.applicationName: Self.appName, .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""])
+        #if !DEVKIT
+        case .openDevKit: openDevKit()
+        #endif
         case .appearanceSystem: AppearanceManager.shared.preference = .system
         case .appearanceLight: AppearanceManager.shared.preference = .light
         case .appearanceDark: AppearanceManager.shared.preference = .dark
@@ -56,6 +59,24 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
             performInWindow(action, c)
         }
     }
+
+    #if !DEVKIT
+    private func openDevKit() {
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.local.Notepad4Mac.DevKit") {
+            NSWorkspace.shared.openApplication(at: app, configuration: .init()) { _, error in
+                guard let error else { return }
+                DispatchQueue.main.async { NSAlert(error: error).runModal() }
+            }
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Notepad4Mac DevKit is not installed."
+        alert.informativeText = "It is a separate app for making skins."
+        alert.addButton(withTitle: "Open Download Page")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(URL(string: "https://github.com/jurek-zsl/Notepad4Mac/releases/latest")!) }
+    }
+    #endif
 
     // MARK: skins
 
@@ -164,7 +185,7 @@ final class ActionRouter: NSObject, NSMenuItemValidation, NSMenuDelegate {
         case .tabs: return !PluginManager.shared.tabsEnabled         // a plugin that holds tabs on decides
         case .newTab, .nextTab, .previousTab: return (c?.tabsEnabled ?? false) && (action == .newTab || (c?.tabs.tabs.count ?? 0) > 1)
         case .clickableLinks, .continueLists, .syntaxHighlighting: return true
-        case .newWindow, .exit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder, .themeDefault,
+        case .newWindow, .exit, .openDevKit, .about, .pageSetup, .alwaysOnTop, .windowOpacity, .reopenLastFiles, .globalHotkey, .skinDefault, .skinInstall, .skinOpenFolder, .themeDefault,
              .pluginManager, .pluginInstall, .pluginOpenFolder, .pluginReload, .pluginLog: return true
         case .clearRecent: return !NSDocumentController.shared.recentDocumentURLs.isEmpty
         case .statusBar: return c != nil && !(c?.wordWrap ?? false)

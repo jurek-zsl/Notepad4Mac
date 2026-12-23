@@ -164,10 +164,19 @@ more files into that folder (**View > Skins > Open Skins Folder**) or use **Inst
 Skins are untrusted input: a skin is read in memory only, with limits on file count and size, and nothing in it is
 ever written to disk or run.
 
-Want to make one? [docs/making-skins.md](docs/making-skins.md) lists every file, size and setting. More skins to
-download, and a place to share yours, are in [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization).
-`Scripts/pack-skin.sh my-skin --watch` packs a folder into an `.npsz` and reinstalls it on every save, and the app
-reloads the skin it is showing, so you see each edit straight away.
+More skins to download, and a place to share yours, are in [notepad4mac-customization](https://github.com/jurek-zsl/notepad4mac-customization).
+
+### Make your own: Notepad4Mac DevKit
+
+<img src="docs/images/devkit.png" alt="Notepad4Mac DevKit: a skin's preview with the menu strip marked, and the inspector with its colours">
+
+**Notepad4Mac DevKit** is a separate, free app for making skins (**Help > Open Notepad4Mac DevKit**, or
+`Notepad4Mac-DevKit-<version>-<arch>.dmg` from the [latest release](https://github.com/jurek-zsl/Notepad4Mac/releases/latest)). Point at any part of
+the window to see its name, change colours, fonts and pictures and see them at once, or edit the files in a small code editor that marks
+mistakes. It packs the finished `.npsz` and can install it into your everyday Notepad4Mac, which it otherwise never touches.
+
+[docs/making-skins.md](docs/making-skins.md) has the steps, and lists every file, size and setting. Without the DevKit,
+`Scripts/pack-skin.sh my-skin --watch` packs a folder and reinstalls it on every save.
 
 ## Plugins
 
@@ -230,8 +239,8 @@ sync, a daily-journal file creator, format-on-save by running `prettier` (`proce
 ```bash
 swift test                # the unit tests, a few seconds
 swift build               # debug build
-Scripts/build-app.sh      # release .app bundle in build/
-Scripts/release.sh        # signed, notarized .dmg per architecture and their update feeds build/appcast-*.xml (needs a Developer ID certificate
+Scripts/build-app.sh      # release .app bundle in build/ (DEVKIT=1 for Notepad4Mac DevKit)
+Scripts/release.sh        # signed, notarized .dmg of both apps per architecture and their update feeds build/*appcast-*.xml (needs a Developer ID certificate
                           # and the Sparkle key, see the script headers)
 ```
 
@@ -244,8 +253,10 @@ Sources/NotepadCore/LargeFile/  Files too big for a text view: piece table, line
 Sources/Notepad4Mac/    AppKit app: windows, drawn controls, menus, skin rendering.
 Sources/Notepad4Mac/LargeFile/  The view for those files.
 Sources/Notepad4Mac/Plugins/  The plugin manager, its windows and the bridge from JavaScript to the app.
-Tests/NotepadCoreTests/ Swift Testing suites for the core.
-Resources/              App icon, the six bundled skins (.npsz), the notepad4mac launcher, Grammars/ (syntax
+Sources/DevKitCore/     The DevKit's logic without windows: what a skin consists of, checks, editing one value, packing. Unit tested.
+Sources/Notepad4Mac/DevKit/  The DevKit's windows. Only in the app that DEVKIT=1 builds.
+Tests/                  The suites for both cores.
+Resources/              App icons, the six bundled skins (.npsz), the notepad4mac launcher, Grammars/ (syntax
                         colours).
 Scripts/                build-app.sh, release.sh, bench-large.py (times the app on big files), plus make-icon.swift and make-skins.swift, which generate the icon and
                         the original skins from code.
