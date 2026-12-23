@@ -1,9 +1,9 @@
 cask "notepad4mac" do
   arch arm: "arm64", intel: "x86_64"
 
-  version "1.6.0"
-  sha256 arm:   "543b4dbd156424bdbcde321ea88d420670c467fa0dbe2891afb1e11a8a2953a3",
-         intel: "8fe980932e10b3532a5db4615a43d74086a5485c16804c03272caff96857516e"
+  version "1.7.0"
+  sha256 arm:   "092a5c876db514b361cbbd4f3891f6eb2ffda8b8693349896059e8383b3fc662",
+         intel: "a5b721e4c937e93a1d9ceaa72702c456f5b38d8fd55cf7570e6466b618bf1e14"
 
   url "https://github.com/jurek-zsl/Notepad4Mac/releases/download/v#{version}/Notepad4Mac-#{version}-#{arch}.dmg"
   name "Notepad4Mac"
