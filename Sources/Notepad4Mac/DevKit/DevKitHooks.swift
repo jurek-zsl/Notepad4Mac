@@ -6,6 +6,7 @@ import NotepadCore
 /// Hooks for checking the DevKit without a person. They do nothing unless their variable is set.
 ///   DEVKIT_OPEN=/folder            open this project instead of the welcome window
 ///   DEVKIT_SUPPORT=/folder         keep the DevKit's own files there; DEVKIT_EVERYDAYSUPPORT=/folder does the same for the everyday app's
+///   DEVKIT_HOME=/folder            where Connect Claude or Codex… looks for those apps and their settings
 ///   DEVKIT_TOOLSNAP=/a.png         write a picture of the tools window two seconds after the start, then quit
 ///   DEVKIT_DO=/script.txt          run its lines one after another (see `run`) and write what happened to /script.txt.out
 enum DevKitHooks {
@@ -125,6 +126,11 @@ final class DevKitScript {
         case "reveal":   // <file> or <file>|<from>|<to>
             let p = value.components(separatedBy: "|")
             ToolsWindowController.shared.reveal(file: p[0], range: p.count == 3 ? Int(p[1])!..<Int(p[2])! : nil)
+        case "connect":  // an app, or nothing to only show the window
+            ConnectWindow.shared.show()
+            if let app = AssistantApp(rawValue: value) { ConnectWindow.shared.change(app) }
+        case "connectreport": write(ConnectWindow.shared.report)
+        case "connectsnap": snapshot(ConnectWindow.shared.window, to: value)
         case "welcomesnap": snapshot(WelcomeWindow.shared.window, to: value)
         case "newskinsnap":   // the real New Skin form, which is then cancelled
             let script = DevKitDialogs.script

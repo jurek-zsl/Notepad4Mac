@@ -674,10 +674,14 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         menu.addItem(.separator())
         add("Pack…", #selector(pack), "p")
         add("Install in Notepad4Mac…", #selector(install))
+        menu.addItem(.separator())
+        add("Connect Claude or Codex…", #selector(connectAssistant))
         let item = NSMenuItem(title: "DevKit", action: nil, keyEquivalent: "")
         item.submenu = menu
         return item
     }
+
+    @objc func connectAssistant() { ConnectWindow.shared.show() }
 
     @objc func toggleInspect() {
         Inspect.shared.isOn.toggle()

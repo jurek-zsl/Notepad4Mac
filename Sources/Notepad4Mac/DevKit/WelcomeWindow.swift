@@ -19,15 +19,16 @@ final class WelcomeWindow: NSWindowController {
 
         SystemLook.follow(window)
 
-        let title = NSTextField(labelWithString: "Make a skin")
+        let title = NSTextField(labelWithString: "Make a skin, theme or plugin")
         title.font = .systemFont(ofSize: 22, weight: .semibold)
-        let detail = NSTextField(wrappingLabelWithString: "A skin is a folder with text files and pictures. Change them here and see the result at once.")
+        let detail = NSTextField(wrappingLabelWithString: "A project is a folder. Edit a skin here, or let Claude or Codex make a skin, theme or plugin, and see every change at once.")
         detail.textColor = .secondaryLabelColor
         let new = NSButton(title: "New Skin…", target: DevKitController.shared, action: #selector(DevKitController.newSkin))
         new.keyEquivalent = "\r"
         let open = NSButton(title: "Open…", target: DevKitController.shared, action: #selector(DevKitController.openProject))
-        [new, open].forEach { $0.controlSize = .large }
-        let buttons = NSStackView(views: [new, open])
+        let connect = NSButton(title: "Connect Claude or Codex…", target: DevKitController.shared, action: #selector(DevKitController.connectAssistant))
+        [new, open, connect].forEach { $0.controlSize = .large }
+        let buttons = NSStackView(views: [new, open, connect])
         recent.orientation = .vertical
         recent.alignment = .leading
         recent.spacing = 4
@@ -47,6 +48,7 @@ final class WelcomeWindow: NSWindowController {
             stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor),
             stack.widthAnchor.constraint(equalToConstant: 420),
+            detail.widthAnchor.constraint(equalToConstant: 372),
         ])
     }
 
