@@ -199,3 +199,17 @@ extension ArtTextView: NSViewToolTipOwner {
         return Unmanaged<LinkToolTip>.fromOpaque(data).takeUnretainedValue().text
     }
 }
+
+#if DEVKIT
+extension ArtTextView: PartReporting {
+    var previewParts: [PreviewPart] {
+        var parts = [PreviewPart(id: .textArea, rect: visibleRect)]
+        if SkinStore.shared.showsArt, let art = SkinStore.shared.art {
+            for (slot, result) in ArtLayout.place(art.pictures, visible: artAreas.visible, document: artAreas.document) {
+                if case .shown(let rect) = result { parts.append(PreviewPart(id: .art(slot), rect: rect)) }
+            }
+        }
+        return parts
+    }
+}
+#endif

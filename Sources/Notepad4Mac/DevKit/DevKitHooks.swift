@@ -83,6 +83,15 @@ final class DevKitScript {
             for p in devKit.problems { write("problem: \(p.severity) \(p.file ?? "-"):\(p.line ?? 0) \(p.message)") }
         case "snap": snapshot(devKit.preview?.window, to: value)
         case "toolsnap": snapshot(ToolsWindowController.shared.window, to: value)
+        case "inspect": Inspect.shared.isOn = value == "on"; write(Inspect.shared.report)
+        case "part": Inspect.shared.outline(SkinCatalog.parts.first { $0.name == value }?.id); write(Inspect.shared.report)
+        case "point", "click", "optionclick":   // x,y from the top left of the preview, or of its open menu after "menu:"
+            click(value, presses: command != "point", modifiers: command == "optionclick" ? .option : [])
+        case "inspected": write(Inspect.shared.report + " preview visible: \(devKit.preview?.window?.isVisible ?? false) menu open: \(devKit.preview?.menuStrip.openPanelForDebug != nil)")
+        case "outlinesnap": snapshot(Inspect.shared.outlineWindows.last, to: value)
+        case "plugin": write("plugin: \(value) \(PluginManager.shared.setEnabled(value, true))")
+        case "fullscreen": devKit.preview?.window?.toggleFullScreen(nil)
+        case "toolsclick": ToolsWindowController.shared.window?.makeKeyAndOrderFront(nil)
         case "toolslook": SystemLook.forced = value == "dark"
         case "reveal":   // <file> or <file>|<from>|<to>
             let p = value.components(separatedBy: "|")
@@ -98,6 +107,19 @@ final class DevKitScript {
         case "menus": write("menus: \(NSApp.mainMenu?.items.map { $0.submenu?.title ?? "" } ?? [])")
         case "quit": NSApp.terminate(nil)
         default: write("unknown command \(command)")
+        }
+    }
+
+    /// Sends real mouse events, which take the same way as those of a person.
+    private func click(_ value: String, presses: Bool, modifiers: NSEvent.ModifierFlags) {
+        let strip = DevKitController.shared.preview?.menuStrip.openPanelForDebug, inMenu = value.hasPrefix("menu:")
+        guard let window = inMenu ? strip : DevKitController.shared.preview?.window else { return write("no window for \(value)") }
+        let p = (inMenu ? String(value.dropFirst(5)) : value).split(separator: ",").compactMap { Double($0) }
+        let point = NSPoint(x: p[0], y: window.frame.height - p[1])
+        for type in presses ? [NSEvent.EventType.mouseMoved, .leftMouseDown, .leftMouseUp] : [.mouseMoved] {
+            guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+            NSApp.postEvent(event, atStart: false)
         }
     }
 

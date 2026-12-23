@@ -696,6 +696,9 @@ final class NotepadWindowController: NSWindowController, NSWindowDelegate {
 
 /// A window that can take keyboard focus whatever its frame: a plugin can make it borderless, which AppKit does not allow by default.
 final class NotepadWindow: NSWindow {
+    #if DEVKIT
+    override func sendEvent(_ event: NSEvent) { if !Inspect.shared.handles(event, in: self) { super.sendEvent(event) } }
+    #endif
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }

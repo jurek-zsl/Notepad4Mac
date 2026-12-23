@@ -104,3 +104,15 @@ final class CaptionButton: ThemedView {
         }
     }
 }
+
+#if DEVKIT
+extension CaptionButton: PartReporting {
+    var previewParts: [PreviewPart] {
+        switch kind {
+        case .minimize: return [PreviewPart(id: .minimizeButton, rect: bounds)]
+        case .zoom: return [PreviewPart(id: .zoomButton, rect: bounds)]
+        case .close: return [PreviewPart(id: .closeButton, rect: bounds)]
+        }
+    }
+}
+#endif

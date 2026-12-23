@@ -16,6 +16,7 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
     private let hint = NSTextField(labelWithString: "Select a file.")
     private let problems = ProblemsPane()
     private let look = NSPopUpButton()
+    private let inspectButton = NSButton(title: "Inspect", target: nil, action: nil)
     private let packButton = NSButton(title: "Pack…", target: nil, action: nil)
     private let installButton = NSButton(title: "Install", target: nil, action: nil)
     /// Each split with the name its position is saved under and where its divider starts.
@@ -23,6 +24,7 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
     private var names: [String] = []
     private var folder: URL?
     private(set) var selectedFile: String?
+    private(set) var selectedPart: PartID?
 
     private init() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560), styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -36,9 +38,17 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
         if !window.setFrameUsingName("DevKitTools") { placeBesidePreview() }
         window.setFrameAutosaveName("DevKitTools")
         NotificationCenter.default.addObserver(forName: DevKitController.didChange, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
+        NotificationCenter.default.addObserver(forName: Inspect.didChange, object: nil, queue: .main) { [weak self] _ in self?.inspectButton.state = Inspect.shared.isOn ? .on : .off }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Shows a part in the inspector; nil shows the skin as a whole.
+    func select(part: PartID?) {
+        selectedPart = part
+        tabs.selectedSegment = Tab.inspector.rawValue
+        showStage()
+    }
 
     // MARK: layout
 
@@ -111,11 +121,12 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
     // MARK: toolbar
 
     private enum Item {
+        static let inspect = NSToolbarItem.Identifier("inspect")
         static let reload = NSToolbarItem.Identifier("reload"), style = NSToolbarItem.Identifier("style"), look = NSToolbarItem.Identifier("look")
         static let install = NSToolbarItem.Identifier("install"), pack = NSToolbarItem.Identifier("pack")
     }
 
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Item.reload, .flexibleSpace, Item.style, Item.look, .flexibleSpace, Item.install, Item.pack] }
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Item.inspect, Item.reload, .flexibleSpace, Item.style, Item.look, .flexibleSpace, Item.install, Item.pack] }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -129,6 +140,11 @@ final class ToolsWindowController: NSWindowController, NSToolbarDelegate, NSTabl
             return item
         }
         switch id {
+        case Item.inspect:
+            inspectButton.setButtonType(.pushOnPushOff)
+            inspectButton.target = devKit
+            inspectButton.action = #selector(DevKitController.toggleInspect)
+            return item(inspectButton, "Inspect", "Point at the preview to see what each part is, click to pick it (⌥⌘I). Hold ⌥ to click as usual.")
         case Item.reload: return item(NSButton(title: "Reload", target: devKit, action: #selector(DevKitController.reload)), "Reload", "Read the project's folder again (⌥⌘R)")
         case Item.style:
             let style = NSPopUpButton()

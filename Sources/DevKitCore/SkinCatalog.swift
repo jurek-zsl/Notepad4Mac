@@ -164,7 +164,7 @@ public enum SkinCatalog {
                      note: "The colour is used when pledit.bmp has no piece for it, and always for the horizontal bar."),
             PartInfo(id: .scrollThumb, name: "Scroll handle", colors: [("Colour", .scrollThumb), ("Under the pointer", .scrollThumbHover)], pictures: ["pledit.bmp"],
                      sprites: [frame("Normal", L.scrollHandle), frame("Pressed", L.scrollHandlePressed)]),
-            PartInfo(id: .scrollArrows, name: "Scroll arrows", colors: [("Colour", .arrow)], note: "Not shown on a scroll bar that pledit.bmp draws."),
+            PartInfo(id: .scrollArrows, name: "Scroll arrows", colors: [("Colour", .arrow)], note: "With a skin the scroll bars have no arrows."),
             PartInfo(id: .statusBar, name: "Status bar", colors: [("Background", .statusBar), ("Lines", .border)], pictures: ["npstatus.bmp"],
                      note: "npstatus.bmp, if there is one, is repeated over the background."),
             PartInfo(id: .statusItem, name: "Status bar text", colors: [("Text", .statusText)], settings: [notepad("Font"), notepad("FontSize")]),

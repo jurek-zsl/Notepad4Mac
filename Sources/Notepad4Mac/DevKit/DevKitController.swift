@@ -176,6 +176,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         updateTimer?.invalidate()
         updateTimer = nil
         project = nil
+        Inspect.shared.isOn = false
         problems = []
         art = [:]
         SkinStore.shared.endProject()
@@ -373,6 +374,7 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         add("Show Tools", #selector(showTools))
         add("Show Preview", #selector(showPreview))
         menu.addItem(.separator())
+        add("Inspect", #selector(toggleInspect), "i")
         add("Reload", #selector(reload), "r")
         menu.addItem(.separator())
         add("Pack…", #selector(pack), "p")
@@ -382,10 +384,18 @@ final class DevKitController: NSObject, NSMenuItemValidation {
         return item
     }
 
+    @objc func toggleInspect() {
+        Inspect.shared.isOn.toggle()
+        if Inspect.shared.isOn { showPreview() }
+    }
+
     @objc private func showTools() { ToolsWindowController.shared.show() }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
+        case #selector(toggleInspect):
+            item.state = Inspect.shared.isOn ? .on : .off
+            return project != nil
         case #selector(reload), #selector(showTools): return project != nil
         case #selector(pack), #selector(install): return project != nil && !problems.contains { $0.severity == .error }
         default: return true
