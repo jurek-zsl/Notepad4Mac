@@ -274,6 +274,7 @@ var panel = n4m.ui.panel({
 panel.update(newView);   // send the whole new description; what the user did in it (selection, open folders, typing, scroll) is kept
 panel.hide(); panel.show(); panel.dispose();
 n4m.window.showRegion('bottom', false);   // needs the "window" permission
+n4m.window.setRegionSize('right', 0.5);   // so does this: a share of the window (1 hides the editor), points above 1, null for the usual size
 ```
 
 `region` is `activityBar` (an icon strip; choosing one fills the left sidebar), `left`, `right`, `bottom` or `top`. Several panels in
@@ -293,11 +294,17 @@ one region get tabs in its header. The lines between a region and the editor can
 | `progress` | `value` from 0 to 1, or leave it out for a moving bar |
 | `image` | `src`: a path inside your plugin folder |
 | `separator` | |
-| `html` | `html`: a web view (needs `ui:html`; no scripts, no network) |
+| `html` | `html`: a web view (needs `ui:html`; no scripts, no network), `id`, `place`: the id of an element to keep in sight, `base`: a folder. See below. |
 
 Handlers you can pass to `n4m.ui.panel`: `onSelect`, `onClick`, `onChange` and `onSubmit` (an `input`: the text is the second
 argument), `onExpand` (a `tree` node was opened, so you can fill in `expandable` nodes) and `onContextMenu`. Each gets
 `(nodeId, value)`. Icons are a name (`folder`, `file`, or any SF Symbol) or a picture path inside your plugin folder.
+
+**Web views.** An update that changes only `html` or `place` changes the parts of the page that differ, so the reader's place in it is kept. The page follows the
+window through `prefers-color-scheme`. A link to `#id` scrolls
+there, a web or mail address opens in the user's browser, and any other address is given to `onClick(id, address)`. With `base`, pictures and
+links are relative to that folder: the page shows pictures the plugin may read (`files:read`, within its `fileScope`), and a link to a file gives
+`onClick` its path. Without it pictures have to be in the page as `data:` addresses. Pictures on the web are never loaded.
 
 A view may be nested 24 levels and have 5000 parts; a bigger one is refused with an error in the log. When your plugin is switched
 off or stopped, its panels go away with it.

@@ -110,8 +110,15 @@ final class RegionLayoutView: NSView {
     // MARK: frames
 
     private func size(_ region: Region, available: CGFloat) -> CGFloat {
+        if let asked = PluginManager.shared.layout.sizes[region].map({ CGFloat($0) }) {
+            return asked <= 1 ? (available * asked).rounded() : min(asked, available)
+        }
         let defaults: [Region: CGFloat] = [.left: 240, .right: 280, .bottom: 180, .top: 120]
         return min(max(sizes[region.rawValue] ?? defaults[region] ?? 200, 100), max(100, available * 0.6))
+    }
+
+    private static func textView(in view: NSView) -> NSTextView? {
+        (view as? NSTextView) ?? view.subviews.lazy.compactMap(textView).first
     }
 
     private func visible(_ r: Region) -> Bool { hosts[r].map { !$0.isHidden } ?? false }
@@ -148,6 +155,12 @@ final class RegionLayoutView: NSView {
             bottom = h - bh - gap
         }
         center.frame = NSRect(x: x, y: top, width: cw, height: max(0, bottom - top))
+        // A panel that takes the whole window hides the editor, and what is typed must not go into text nobody sees.
+        let covered = cw < 1 || bottom - top < 1
+        if covered != center.isHidden, w > 0, h > 0 {
+            center.isHidden = covered
+            if !covered, let text = Self.textView(in: center) { window?.makeFirstResponder(text) }
+        }
         for (region, host) in hosts { if let f = regionFrames[region] { host.frame = f } }
         window?.invalidateCursorRects(for: self)
     }
@@ -192,6 +205,7 @@ final class RegionLayoutView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         guard let d = drag else { return }
+        PluginManager.shared.dropRegionSize(d.region)      // from here on the size is the user's
         let p = convert(event.locationInWindow, from: nil)
         let delta: CGFloat
         switch d.region {
@@ -246,6 +260,16 @@ final class RegionHostView: NSView {
         header.set(panels: panels, current: current, palette: palette, pick: pick)
         let stamp = "\(palette.background)\(palette.text)\(palette.selection)"
         if let rendered, rendered.spec == current, rendered.themeStamp == stamp { return }
+        if let rendered, rendered.themeStamp == stamp, rendered.spec.id == current.id, rendered.spec.pluginID == current.pluginID, current.view.containsHTML,
+           rendered.spec.view.shape == current.view.shape {
+            // Only the web pages are different: change them where they are, so the reader's place is kept.
+            let views = Self.all(PanelWebView.self, in: content), pages = current.view.pages
+            if views.count == pages.count {
+                self.rendered = (current, stamp)
+                for (view, page) in zip(views, pages) { view.update(html: page.html, place: page.place) }
+                return
+            }
+        }
         rendered = (current, stamp)
 
         // Keep the cursor where it was if a text field in this panel is being typed in.
@@ -254,7 +278,8 @@ final class RegionHostView: NSView {
         content.subviews.forEach { $0.removeFromSuperview() }
         let manager = PluginManager.shared
         let plugin = current.pluginID, panel = current.id
-        let context = PanelContext(palette: palette, folder: manager.pluginFolder(plugin), allowsHTML: manager.pluginAllowsHTML(plugin), state: state) { node, kind, value in
+        let context = PanelContext(palette: palette, folder: manager.pluginFolder(plugin), allowsHTML: manager.pluginAllowsHTML(plugin),
+                                   mayRead: { PluginManager.shared.plugin(plugin, mayRead: $0) }, state: state) { node, kind, value in
             PluginManager.shared.panelEvent(plugin: plugin, panel: panel, node: node, kind: kind, value: value)
         }
         let view = ViewTreeRenderer.render(current.view, context)
@@ -270,6 +295,10 @@ final class RegionHostView: NSView {
                 (window.fieldEditor(false, for: input) as? NSTextView)?.setSelectedRange(NSRange(location: input.stringValue.utf16.count, length: 0))
             }
         }
+    }
+
+    private static func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+        view.subviews.flatMap { ($0 as? T).map { [$0] } ?? all(type, in: $0) }
     }
 
     private static func find<T: NSView>(_ type: T.Type, in view: NSView, where match: (T) -> Bool) -> T? {

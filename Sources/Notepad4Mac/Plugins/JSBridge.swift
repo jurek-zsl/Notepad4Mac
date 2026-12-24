@@ -95,6 +95,13 @@ final class JSBridge: PluginHostAPI, @unchecked Sendable {
             let visible = args.count > 1 ? (args[1] as? Bool ?? true) : true
             DispatchQueue.main.async { PluginManager.shared.setRegionVisible(region, visible) }
             return nil
+        case "window.setRegionSize":
+            let names = Region.allCases.filter { $0 != .activityBar }.map(\.rawValue).joined(separator: ", ")
+            guard let region = Region(rawValue: try args.string(0, "region")), region != .activityBar else { throw BridgeError("Unknown region (use \(names))") }
+            let size = (args.count > 1 ? args[1] as? NSNumber : nil)?.doubleValue
+            if let size, !(size > 0) { throw BridgeError("A size is a share of the window (0.5) or a number of points (120)") }
+            DispatchQueue.main.async { PluginManager.shared.setRegionSize(region, size, plugin: id) }
+            return nil
         case "ui.toast":
             let text = try args.string(0, "message")
             DispatchQueue.main.async { ActionRouter.shared.activeController?.statusBar.flash(text) }

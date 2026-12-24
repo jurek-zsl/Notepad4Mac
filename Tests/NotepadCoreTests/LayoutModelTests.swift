@@ -1,3 +1,4 @@
+import WebKit
 import XCTest
 @testable import NotepadCore
 
@@ -129,5 +130,31 @@ final class LayoutModelTests: XCTestCase {
         XCTAssertTrue(PanelIconName.isFilePath("icons/a.png"))
         XCTAssertTrue(PanelIconName.isFilePath("a.PNG"))
         XCTAssertTrue(PanelIconName.isFilePath("../x"))
+    }
+
+    /// WebKit refused the first version of these rules, and a web view without rules shows nothing at all.
+    @MainActor func testWebKitAcceptsTheNoNetworkRules() async throws {
+        let list = try await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "Notepad4Mac.tests.noNetwork", encodedContentRuleList: ViewNode.noNetworkRules)
+        XCTAssertNotNil(list)
+        try await WKContentRuleListStore.default().removeContentRuleList(forIdentifier: "Notepad4Mac.tests.noNetwork")
+    }
+
+    func testShapeIgnoresOnlyWhatPagesShow() throws {
+        func view(_ html: String, _ button: String = "Go", place: String = "a") throws -> ViewNode {
+            try ViewNode.parse(try json(#"{"type":"stack","children":[{"type":"button","id":"b","title":"\#(button)"},{"type":"html","id":"page","html":"\#(html)","place":"\#(place)"}]}"#))
+        }
+        XCTAssertEqual(try view("one").shape, try view("two", place: "b").shape)
+        XCTAssertNotEqual(try view("one").shape, try view("one", "Stop").shape)
+        XCTAssertEqual(try view("one").pages.map(\.html), ["one"])
+        XCTAssertEqual(try view("one").pages.map(\.place), ["a"])
+    }
+
+    func testRegionSizes() {
+        var layout = LayoutModel()
+        layout.setSize(.right, 0.5, pluginID: "a"); layout.setSize(.top, 62, pluginID: "a"); layout.setSize(.left, 0.001, pluginID: "b"); layout.setSize(.bottom, 3, pluginID: "b")
+        XCTAssertEqual(layout.sizes, [.right: 0.5, .top: 62, .left: 0.1, .bottom: 40])
+        layout.setSize(.top, nil, pluginID: "a")
+        layout.removeAll(pluginID: "b")
+        XCTAssertEqual(layout.sizes, [.right: 0.5])
     }
 }

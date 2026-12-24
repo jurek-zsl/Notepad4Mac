@@ -41,6 +41,8 @@ struct PanelContext {
     var palette: PanelPalette
     var folder: URL?
     var allowsHTML: Bool
+    /// Whether a web page of the plugin may show the picture at a path: only what the plugin could read itself.
+    var mayRead: (String) -> Bool = { _ in false }
     var state: PanelUIState
     /// (node id, kind, value): kinds are select, click, change, submit, expand, contextMenu.
     var emit: (String, String, Any?) -> Void
@@ -184,9 +186,14 @@ enum ViewTreeRenderer {
             line.layer?.backgroundColor = c.palette.border.cgColor
             line.heightAnchor.constraint(equalToConstant: 1).isActive = true
             return line
-        case let .html(html):
+        case let .html(html, id, place, base):
             guard c.allowsHTML else { return NSTextField(labelWithString: "(a web view needs the ui:html permission)") }
-            return PanelWebView(html: html)
+            let web = PanelWebView(html: html, place: place, base: base, dark: c.palette.background.isDark, mayRead: c.mayRead)
+            // A web or mail address opens like one in the text; anything else, such as another file, is the plugin's to handle.
+            web.onLink = { address in
+                if let url = URL(string: address), LinkFinder.isOpenable(url) { NSWorkspace.shared.open(url) } else { c.emit(id, "click", address) }
+            }
+            return web
         }
     }
 

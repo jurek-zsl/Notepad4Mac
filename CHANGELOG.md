@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.1
+
+- **Fixed: web views in plugin panels were blank.** WebKit refused the rule that keeps them off the network, and without that rule nothing is shown. They are still kept off the network.
+- **For plugins:** a web view is updated in place and keeps its scroll position, `place` keeps an element in sight, `base` lets it show pictures from a folder the plugin may
+  read, and links work (see [docs/making-plugins.md](https://github.com/jurek-zsl/Notepad4Mac/blob/main/docs/making-plugins.md#panels)). `n4m.window.setRegionSize(region, size)` sets how large a panel is, up to the whole window.
+
 ## 1.7.0
 
 - **Notepad4Mac DevKit:** a second, separate app for making skins, themes and plugins, opened from **Help > Open Notepad4Mac DevKit** (or its own download). Point at any part of

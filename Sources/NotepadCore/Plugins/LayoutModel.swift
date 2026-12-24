@@ -70,7 +70,11 @@ public indirect enum ViewNode: Equatable, Sendable {
     case progress(Double?)
     case image(String)
     case separator
-    case html(String)
+    /// `place` is the id of an element to keep in sight; `base` is the folder that pictures and links in the page are relative to.
+    case html(String, id: String = "html", place: String? = nil, base: String? = nil)
+
+    /// What keeps a web view off the network. WebKit refuses a pattern with `|` in it, so each kind of address has its own rule.
+    public static let noNetworkRules = #"[{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}},{"trigger":{"url-filter":"^wss?://"},"action":{"type":"block"}},{"trigger":{"url-filter":"^ftp://"},"action":{"type":"block"}}]"#
 
     public static let maxDepth = 24
     public static let maxNodes = 5000
@@ -139,7 +143,8 @@ public indirect enum ViewNode: Equatable, Sendable {
         case "progress": return .progress(o["value"]?.number.map { min(max($0, 0), 1) })
         case "image": return .image(try string(o, "src")!)
         case "separator": return .separator
-        case "html": return .html(try string(o, "html")!)
+        case "html":
+            return .html(try string(o, "html")!, id: try string(o, "id", required: false) ?? "html", place: try string(o, "place", required: false), base: try string(o, "base", required: false))
         default: throw ViewError.unknownType(type)
         }
     }
@@ -152,6 +157,29 @@ public indirect enum ViewNode: Equatable, Sendable {
         case let .scroll(child): return child.containsHTML
         case let .tabs(_, tabs, _): return tabs.contains { $0.view.containsHTML }
         default: return false
+        }
+    }
+
+    /// The web views in the tree, in the order they are drawn, and the tree with their pages taken out. Two views with the same
+    /// `shape` differ only in what their pages show, so the web views can stay and take the new pages.
+    public var pages: [(html: String, place: String?)] {
+        switch self {
+        case let .html(html, _, place, _): return [(html, place)]
+        case let .stack(_, kids, _), let .split(_, kids): return kids.flatMap(\.pages)
+        case let .scroll(child): return child.pages
+        case let .tabs(_, tabs, _): return tabs.flatMap(\.view.pages)
+        default: return []
+        }
+    }
+
+    public var shape: ViewNode {
+        switch self {
+        case let .html(_, id, _, base): return .html("", id: id, base: base)
+        case let .stack(axis, kids, spacing): return .stack(axis: axis, kids.map(\.shape), spacing: spacing)
+        case let .split(axis, kids): return .split(axis: axis, kids.map(\.shape))
+        case let .scroll(child): return .scroll(child.shape)
+        case let .tabs(id, tabs, selected): return .tabs(id: id, tabs: tabs.map { TabSpec(id: $0.id, title: $0.title, view: $0.view.shape) }, selected: selected)
+        default: return self
         }
     }
 
@@ -184,6 +212,9 @@ public struct PanelSpec: Equatable, Sendable {
 public struct LayoutModel: Equatable, Sendable {
     public private(set) var panels: [PanelSpec] = []
     private var hidden: Set<Region> = []
+    /// Sizes plugins asked for: up to 1 is a share of the window (1 leaves no room for the editor), more is points.
+    public private(set) var sizes: [Region: Double] = [:]
+    private var sizeOwners: [Region: String] = [:]
 
     public init() {}
 
@@ -192,7 +223,16 @@ public struct LayoutModel: Equatable, Sendable {
     }
 
     public mutating func remove(pluginID: String, id: String) { panels.removeAll { $0.pluginID == pluginID && $0.id == id } }
-    public mutating func removeAll(pluginID: String) { panels.removeAll { $0.pluginID == pluginID } }
+    public mutating func removeAll(pluginID: String) {
+        panels.removeAll { $0.pluginID == pluginID }
+        for (region, owner) in sizeOwners where owner == pluginID { setSize(region, nil, pluginID: pluginID) }
+    }
+
+    /// Nil goes back to the size the user dragged, or the usual one.
+    public mutating func setSize(_ region: Region, _ size: Double?, pluginID: String) {
+        sizes[region] = size.map { $0 <= 1 ? max($0, 0.1) : max($0, 40) }
+        sizeOwners[region] = size == nil ? nil : pluginID
+    }
 
     public func panels(in region: Region) -> [PanelSpec] { panels.filter { $0.region == region } }
     public func panel(pluginID: String, id: String) -> PanelSpec? { panels.first { $0.pluginID == pluginID && $0.id == id } }

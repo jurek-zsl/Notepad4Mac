@@ -516,6 +516,11 @@ final class PluginManager {
         panelsChanged()
     }
 
+    func setRegionSize(_ region: Region, _ size: Double?, plugin: String) { layout.setSize(region, size, pluginID: plugin); panelsChanged() }
+
+    /// The user is dragging the divider: their size wins over the plugin's.
+    func dropRegionSize(_ region: Region) { if layout.sizes[region] != nil { layout.setSize(region, nil, pluginID: "") } }
+
     func setRegionVisible(_ region: Region, _ visible: Bool) { layout.setVisible(region, visible); panelsChanged() }
 
     /// A control in a panel was used: tell the plugin that owns it.
@@ -524,6 +529,10 @@ final class PluginManager {
     }
 
     func pluginFolder(_ id: String) -> URL? { plugins.first { $0.id == id }?.folder }
+    func plugin(_ id: String, mayRead path: String) -> Bool {
+        guard let manifest = plugins.first(where: { $0.id == id })?.manifest, manifest.permissions.contains(.filesRead) else { return false }
+        return manifest.fileScope == .any || workspace(of: id).allows(path)
+    }
     func pluginAllowsHTML(_ id: String) -> Bool { plugins.first { $0.id == id }?.manifest?.permissions.contains(.uiHTML) == true }
 
     // MARK: themes and chrome
